@@ -113,7 +113,12 @@ const ChannelScanDialog = () => {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline">Channel trends</Button>
+        <Button
+          variant="outline"
+          className="h-10 rounded-full border-slate-200/80 bg-white px-5 text-[13px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900"
+        >
+          Channel trends
+        </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>

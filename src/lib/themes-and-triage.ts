@@ -164,7 +164,7 @@ ${JSON.stringify(payload)}`,
 
   await db.delete($themeClusters).where(eq($themeClusters.chatId, chatId));
 
-  for (const [themeKey, data] of byTheme) {
+  for (const [themeKey, data] of Array.from(byTheme.entries())) {
     const meta = THEME_CATALOG[themeKey] ?? {
       label: themeKey,
       polarity: "mixed" as const,

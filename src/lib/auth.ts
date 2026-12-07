@@ -162,8 +162,9 @@ export const authOptions: NextAuthOptions = {
       }
 
       if (user?.name) token.name = user.name;
-      if (user?.picture || user?.image) {
-        token.picture = (user as { image?: string }).image ?? token.picture;
+      const userWithPicture = user as { image?: string | null; picture?: string | null } | undefined;
+      if (userWithPicture?.picture || userWithPicture?.image) {
+        token.picture = userWithPicture.image ?? userWithPicture.picture ?? token.picture;
       }
 
       // Refresh access token if expired (or about to)

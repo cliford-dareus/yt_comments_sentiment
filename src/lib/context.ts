@@ -23,6 +23,9 @@ export const getMatchesFromEmbeddings = async (
 };
 
 export const getContext = async (query: string, file_name: string) => {
+  if (!process.env.PINECONE_API_KEY || !process.env.PINECONE_INDEX_NAME) {
+    return "";
+  }
   const queryEmbeddings = await getEmbedding(query);
 
   if (!queryEmbeddings) {

@@ -173,7 +173,9 @@ const CreateProjectDialog = () => {
             }}
         >
             <DialogTrigger asChild>
-                <Button>New Project</Button>
+                <Button className="h-10 rounded-full bg-[#7C5CFC] px-5 text-[13px] font-medium text-white shadow-[0_6px_16px_-4px_rgba(124,92,252,0.45)] hover:bg-[#6B4AE8]">
+                    New video analysis
+                </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>

@@ -9,6 +9,7 @@ import {
 import { postYoutubeReply } from "../_actions/post-youtube-reply";
 import { Button } from "@/components/ui/button";
 import { signIn } from "next-auth/react";
+import { Search } from "lucide-react";
 
 type Comment = {
   id: string;
@@ -26,12 +27,6 @@ type Filter = "all" | "positive" | "negative" | "neutral";
 type Props = {
   chatId: string;
   comments: Comment[];
-};
-
-const badgeClass: Record<string, string> = {
-  positive: "bg-emerald-100 text-emerald-800",
-  negative: "bg-red-100 text-red-800",
-  neutral: "bg-slate-100 text-slate-700",
 };
 
 const TONES: { value: ReplyTone; label: string }[] = [
@@ -199,31 +194,34 @@ const CommentsPanel = ({ chatId, comments }: Props) => {
   };
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between mb-3 gap-2">
-        <h2 className="text-lg font-semibold">Comments</h2>
-        <span className="text-xs text-muted-foreground">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Comments</h2>
+        <span className="font-mono text-xs text-slate-500 tabular-nums">
           {filtered.length} / {comments.length}
         </span>
       </div>
 
-      <input
-        className="mb-3 w-full rounded-md border px-3 py-1.5 text-sm"
-        placeholder="Search comments..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <div className="relative mb-2.5">
+        <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+        <input
+          className="w-full rounded-full bg-[#F6F7FB] py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 ring-1 ring-slate-200/70 focus:bg-white focus:ring-[#7C5CFC] focus:outline-none"
+          placeholder="Search comments…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
 
-      <div className="flex gap-1 mb-2 flex-wrap">
+      <div className="mb-2 flex flex-wrap gap-1">
         {filters.map((f) => (
           <button
             key={f.key}
             type="button"
             onClick={() => setFilter(f.key)}
-            className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+            className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
               filter === f.key
-                ? "bg-slate-900 text-white border-slate-900"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                ? "bg-slate-900 text-white"
+                : "bg-[#F4F5F9] text-slate-600 hover:text-slate-900"
             }`}
           >
             {f.label}
@@ -231,17 +229,17 @@ const CommentsPanel = ({ chatId, comments }: Props) => {
         ))}
       </div>
 
-      <div className="mb-3 flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-muted-foreground">Reply tone:</span>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
+        <span className="text-[11px] font-medium text-slate-500">Tone:</span>
         {TONES.map((t) => (
           <button
             key={t.value}
             type="button"
             onClick={() => setTone(t.value)}
-            className={`text-xs px-2 py-0.5 rounded-md border ${
+            className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
               tone === t.value
-                ? "bg-indigo-600 text-white border-indigo-600"
-                : "bg-white text-slate-600 border-slate-200"
+                ? "bg-[#7C5CFC] text-white"
+                : "bg-[#F4F5F9] text-slate-600 hover:text-slate-900"
             }`}
           >
             {t.label}
@@ -249,163 +247,164 @@ const CommentsPanel = ({ chatId, comments }: Props) => {
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto pr-1">
         {filtered.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No comments match.</p>
+          <div className="flex h-36 items-center justify-center text-center">
+            <p className="text-xs text-slate-500">No comments match.</p>
+          </div>
         ) : (
-          filtered.map((c) => (
-            <div
-              key={c.id}
-              className={`rounded-lg border p-3 text-sm space-y-2 ${
-                activeId === c.id
-                  ? "border-indigo-300 bg-indigo-50/30"
-                  : "border-slate-200"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-800 truncate">
-                  {c.authorDisplayName ?? "Unknown"}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {c.replyDraft && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
-                      Saved draft
-                    </span>
-                  )}
-                  {c.sentimentLabel && (
-                    <span
-                      className={`text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                        badgeClass[c.sentimentLabel] ?? badgeClass.neutral
-                      }`}
-                    >
-                      {c.sentimentLabel}
-                    </span>
-                  )}
+          filtered.map((c) => {
+            const sentimentColor =
+              c.sentimentLabel === "positive"
+                ? "text-emerald-600"
+                : c.sentimentLabel === "negative"
+                  ? "text-rose-600"
+                  : "text-slate-500";
+
+            return (
+              <div
+                key={c.id}
+                className={`space-y-2 py-3.5 first:pt-1 last:pb-1 text-sm ${
+                  activeId === c.id ? "bg-[#FAF9FF] -mx-2 px-2 rounded-xl" : ""
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[13px] font-semibold text-slate-900">
+                    {c.authorDisplayName ?? "Unknown"}
+                  </span>
+                  <span className="shrink-0 text-[11px] font-medium tabular-nums">
+                    {c.sentimentLabel && (
+                      <span className={`capitalize ${sentimentColor}`}>
+                        {c.sentimentLabel}
+                      </span>
+                    )}
+                    {c.replyDraft ? " · Saved draft" : ""}
+                  </span>
                 </div>
-              </div>
 
-              <p className="text-slate-700 whitespace-pre-wrap leading-relaxed">
-                {c.text}
-              </p>
+                <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-700">
+                  {c.text}
+                </p>
 
-              <div className="text-[11px] text-muted-foreground flex items-center justify-between gap-2">
-                <div className="flex gap-3">
-                  <span>👍 {c.likeCount ?? 0}</span>
-                  {c.sentimentScore != null && (
-                    <span>confidence {c.sentimentScore}%</span>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs"
-                  disabled={loadingId === c.id}
-                  onClick={() => handleDraft(c.id)}
-                >
-                  {loadingId === c.id
-                    ? "Drafting..."
-                    : draftText[c.id] || variantsById[c.id]
-                      ? "New drafts"
-                      : "Draft replies"}
-                </Button>
-              </div>
-
-              {errorById[c.id] && (
-                <div className="rounded-md border border-red-100 bg-red-50 px-2 py-1.5 text-xs text-red-700 space-y-1">
-                  <p>{errorById[c.id]}</p>
-                  {/sign in|YouTube access|channel owner/i.test(
-                    errorById[c.id],
-                  ) && (
-                    <button
-                      type="button"
-                      className="underline font-medium"
-                      onClick={() =>
-                        signIn("google", { callbackUrl: window.location.href })
-                      }
-                    >
-                      Reconnect Google
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {(draftText[c.id] || variantsById[c.id]) && (
-                <div className="rounded-md border border-indigo-100 bg-white p-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">
-                      Reply drafts
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className="text-[11px] text-indigo-600 hover:underline"
-                        onClick={() => handleCopy(c.id)}
-                      >
-                        {copiedId === c.id ? "Copied" : "Copy"}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-[11px] text-indigo-600 hover:underline disabled:opacity-50"
-                        disabled={savingId === c.id || !draftText[c.id]?.trim()}
-                        onClick={() => handleSave(c.id)}
-                      >
-                        {savingId === c.id
-                          ? "Saving…"
-                          : savedId === c.id
-                            ? "Saved"
-                            : "Save"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {variantsById[c.id]?.length > 1 && (
-                    <div className="flex gap-1 flex-wrap">
-                      {variantsById[c.id].map((_, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => pickVariant(c.id, i)}
-                          className={`text-[11px] px-2 py-0.5 rounded border ${
-                            (selectedVariant[c.id] ?? 0) === i
-                              ? "bg-indigo-600 text-white border-indigo-600"
-                              : "bg-white text-slate-600 border-slate-200"
-                          }`}
-                        >
-                          Option {i + 1}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <textarea
-                    className="w-full min-h-[72px] rounded-md border border-slate-200 px-2.5 py-2 text-sm text-slate-800 leading-relaxed resize-y focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                    value={draftText[c.id] ?? ""}
-                    onChange={(e) =>
-                      setDraftText((prev) => ({
-                        ...prev,
-                        [c.id]: e.target.value,
-                      }))
-                    }
-                  />
-
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 tabular-nums">
+                  <span>
+                    {c.likeCount ?? 0} likes
+                    {c.sentimentScore != null
+                      ? ` · ${c.sentimentScore}% confidence`
+                      : ""}
+                  </span>
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 w-full text-xs bg-zinc-900 text-white hover:bg-zinc-800 sm:w-auto"
-                    disabled={postingId === c.id || !draftText[c.id]?.trim()}
-                    onClick={() => handleReplyOnYoutube(c.id)}
+                    variant="outline"
+                    className="h-7 rounded-full border-slate-200 px-3 text-xs"
+                    disabled={loadingId === c.id}
+                    onClick={() => handleDraft(c.id)}
                   >
-                    {postingId === c.id
-                      ? "Posting on YouTube…"
-                      : postedId === c.id
-                        ? "Posted ✓"
-                        : "Reply on YouTube"}
+                    {loadingId === c.id
+                      ? "Drafting…"
+                      : draftText[c.id] || variantsById[c.id]
+                        ? "New drafts"
+                        : "Draft replies"}
                   </Button>
                 </div>
-              )}
-            </div>
-          ))
+
+                {errorById[c.id] && (
+                  <div className="space-y-1 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                    <p>{errorById[c.id]}</p>
+                    {/sign in|YouTube access|channel owner/i.test(
+                      errorById[c.id],
+                    ) && (
+                      <button
+                        type="button"
+                        className="font-medium underline"
+                        onClick={() =>
+                          signIn("google", { callbackUrl: window.location.href })
+                        }
+                      >
+                        Reconnect Google
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {(draftText[c.id] || variantsById[c.id]) && (
+                  <div className="space-y-2 rounded-2xl bg-[#F6F7FB] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#7C5CFC]">
+                        Reply draft
+                      </span>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-[#7C5CFC] hover:underline"
+                          onClick={() => handleCopy(c.id)}
+                        >
+                          {copiedId === c.id ? "Copied" : "Copy"}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-[#7C5CFC] hover:underline disabled:opacity-50"
+                          disabled={savingId === c.id || !draftText[c.id]?.trim()}
+                          onClick={() => handleSave(c.id)}
+                        >
+                          {savingId === c.id
+                            ? "Saving…"
+                            : savedId === c.id
+                              ? "Saved"
+                              : "Save"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {variantsById[c.id]?.length > 1 && (
+                      <div className="flex flex-wrap gap-1">
+                        {variantsById[c.id].map((_, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => pickVariant(c.id, i)}
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                              (selectedVariant[c.id] ?? 0) === i
+                                ? "bg-[#7C5CFC] text-white"
+                                : "bg-white text-slate-600 ring-1 ring-slate-200/70"
+                            }`}
+                          >
+                            Option {i + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <textarea
+                      className="min-h-[70px] w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800 focus:border-[#7C5CFC] focus:outline-none"
+                      value={draftText[c.id] ?? ""}
+                      onChange={(e) =>
+                        setDraftText((prev) => ({
+                          ...prev,
+                          [c.id]: e.target.value,
+                        }))
+                      }
+                    />
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 w-full rounded-full bg-[#7C5CFC] px-3.5 text-xs text-white hover:bg-[#6B4AE8] sm:w-auto"
+                      disabled={postingId === c.id || !draftText[c.id]?.trim()}
+                      onClick={() => handleReplyOnYoutube(c.id)}
+                    >
+                      {postingId === c.id
+                        ? "Posting…"
+                        : postedId === c.id
+                          ? "Posted"
+                          : "Reply on YouTube"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>

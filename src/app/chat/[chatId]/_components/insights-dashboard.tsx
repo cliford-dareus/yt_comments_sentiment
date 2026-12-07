@@ -39,82 +39,71 @@ type Props = {
   themeClusters?: ThemeClusterRow[];
 };
 
-const colorMap: Record<
-  NonNullable<HealthScoreResult>["color"],
-  { ring: string; text: string; bg: string; bar: string }
-> = {
-  emerald: {
-    ring: "stroke-emerald-500",
-    text: "text-emerald-700",
-    bg: "bg-emerald-50 border-emerald-100",
-    bar: "bg-emerald-500",
-  },
-  lime: {
-    ring: "stroke-lime-500",
-    text: "text-lime-700",
-    bg: "bg-lime-50 border-lime-100",
-    bar: "bg-lime-500",
-  },
-  amber: {
-    ring: "stroke-amber-500",
-    text: "text-amber-700",
-    bg: "bg-amber-50 border-amber-100",
-    bar: "bg-amber-500",
-  },
-  orange: {
-    ring: "stroke-orange-500",
-    text: "text-orange-700",
-    bg: "bg-orange-50 border-orange-100",
-    bar: "bg-orange-500",
-  },
-  red: {
-    ring: "stroke-red-500",
-    text: "text-red-700",
-    bg: "bg-red-50 border-red-100",
-    bar: "bg-red-500",
-  },
-};
+type ExplorerTab = "themes" | "coach" | "brief" | "benchmark";
 
-function HealthRing({
-  score,
-  color,
-}: {
-  score: number;
-  color: HealthScoreResult["color"];
-}) {
-  const r = 36;
-  const c = 2 * Math.PI * r;
-  const offset = c - (score / 100) * c;
-  const styles = colorMap[color];
+function SegmentedHealthArc({ score }: { score: number }) {
+  const totalSegments = 18;
+  const activeSegments = Math.round((Math.max(0, Math.min(100, score)) / 100) * totalSegments);
+  const startAngle = -200;
+  const endAngle = 20;
+  const step = (endAngle - startAngle) / (totalSegments - 1);
+  const cx = 72;
+  const cy = 68;
+  const rInner = 42;
+  const rOuter = 58;
+
+  const palette = [
+    "#5B3FD9",
+    "#6648E8",
+    "#7052F5",
+    "#7C5CFC",
+    "#8668FD",
+    "#9176FD",
+    "#9D84FE",
+    "#A893FE",
+    "#B3A1FE",
+    "#BEB0FF",
+    "#C8BDFF",
+    "#D1C8FF",
+    "#DAD3FF",
+    "#E2DCFF",
+    "#E8E4FF",
+    "#ECE9FF",
+    "#EFEFFF",
+    "#F3F2FF",
+  ];
 
   return (
-    <div className="relative h-[88px] w-[88px] shrink-0">
-      <svg className="h-full w-full -rotate-90" viewBox="0 0 88 88">
-        <circle
-          cx="44"
-          cy="44"
-          r={r}
-          fill="none"
-          strokeWidth="8"
-          className="stroke-slate-100"
-        />
-        <circle
-          cx="44"
-          cy="44"
-          r={r}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          className={styles.ring}
-        />
+    <div className="relative h-[104px] w-[144px] shrink-0">
+      <svg viewBox="0 0 144 104" className="h-full w-full overflow-visible">
+        {Array.from({ length: totalSegments }).map((_, idx) => {
+          const deg = startAngle + idx * step;
+          const rad = (deg * Math.PI) / 180;
+          const x1 = cx + rInner * Math.cos(rad);
+          const y1 = cy + rInner * Math.sin(rad);
+          const x2 = cx + rOuter * Math.cos(rad);
+          const y2 = cy + rOuter * Math.sin(rad);
+          const filled = idx < activeSegments;
+
+          return (
+            <line
+              key={idx}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke={filled ? palette[idx] : "#EEF0F6"}
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+          );
+        })}
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-xl font-bold tabular-nums ${styles.text}`}>
+      <div className="absolute inset-x-0 top-[44px] flex flex-col items-center">
+        <span className="text-2xl font-semibold leading-none tracking-tight text-slate-900 tabular-nums">
           {score}
         </span>
-        <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
+        <span className="mt-1 text-[10px] font-medium text-slate-500">
           / 100
         </span>
       </div>
@@ -130,8 +119,8 @@ const InsightsDashboard = ({
   videoId,
   themeClusters = [],
 }: Props) => {
-  const [expanded, setExpanded] = useState(false);
   const [showComponents, setShowComponents] = useState(false);
+  const [explorerTab, setExplorerTab] = useState<ExplorerTab>("themes");
   const [postLoading, setPostLoading] = useState(false);
   const [communityPost, setCommunityPost] = useState<string | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
@@ -173,43 +162,19 @@ const InsightsDashboard = ({
 
   if (!stats || stats.total === 0) {
     return (
-      <div className="border-b bg-slate-50 px-4 py-3">
-        <p className="text-sm text-muted-foreground">
-          Insights will appear here after comments are analyzed.
+      <div className="rounded-[22px] bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/60">
+        <h2 className="text-base font-semibold text-slate-900">
+          Audience Insights
+        </h2>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Sentiment scores, health breakdown, and themes will appear here once
+          comments are analyzed.
         </p>
       </div>
     );
   }
 
   const health = stats.health ?? null;
-  const healthStyles = health ? colorMap[health.color] : null;
-
-  const cards = [
-    {
-      label: "Comments",
-      value: String(stats.total),
-      sub: videoId ? `Video ${videoId}` : "Analyzed",
-      accent: "border-slate-200",
-    },
-    {
-      label: "Positive",
-      value: `${stats.positivePct}%`,
-      sub: `${stats.positive} comments`,
-      accent: "border-emerald-200 bg-emerald-50/50",
-    },
-    {
-      label: "Neutral",
-      value: `${stats.neutralPct}%`,
-      sub: `${stats.neutral} comments`,
-      accent: "border-slate-200 bg-slate-50/80",
-    },
-    {
-      label: "Negative",
-      value: `${stats.negativePct}%`,
-      sub: `${stats.negative} comments`,
-      accent: "border-red-200 bg-red-50/50",
-    },
-  ];
 
   const componentRows = health
     ? [
@@ -240,164 +205,139 @@ const InsightsDashboard = ({
       ]
     : [];
 
+  const explorerTabs: { key: ExplorerTab; label: string }[] = [
+    { key: "themes", label: "Themes" },
+    { key: "coach", label: "Coach" },
+    { key: "brief", label: "Brief" },
+    ...(videoId ? [{ key: "benchmark" as const, label: "Benchmark" }] : []),
+  ];
+
   return (
-    <div className="border-b bg-white shrink-0 max-h-[55vh] overflow-y-auto">
-      <div className="px-4 pt-4 pb-3 space-y-3">
-        {health && healthStyles && (
-          <div
-            className={`rounded-xl border p-3 flex flex-col sm:flex-row gap-3 sm:items-center ${healthStyles.bg}`}
-          >
-            <HealthRing score={health.score} color={health.color} />
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Creator health score
-                  </p>
-                  <p className={`text-lg font-semibold ${healthStyles.text}`}>
-                    {health.grade}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowComponents((v) => !v)}
-                  className="text-[11px] font-medium text-slate-600 hover:underline"
-                >
-                  {showComponents ? "Hide breakdown" : "How it’s scored"}
-                </button>
-              </div>
-              <p className="text-sm text-slate-700 leading-relaxed">
+    <div className="space-y-4">
+      {/* Health & Sentiment Overview Card */}
+      <section className="rounded-[22px] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/60">
+        {health && (
+          <div className="flex items-center gap-4">
+            <SegmentedHealthArc score={health.score} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-slate-500">
+                Creator Health
+              </p>
+              <p className="mt-0.5 text-lg font-semibold text-slate-900">
+                {health.grade}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
                 {health.summary}
               </p>
+              <button
+                type="button"
+                onClick={() => setShowComponents((v) => !v)}
+                className="mt-2 text-xs font-medium text-[#7C5CFC] hover:underline"
+              >
+                {showComponents ? "Hide breakdown" : "Score breakdown"}
+              </button>
             </div>
           </div>
         )}
 
         {health && showComponents && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
             {componentRows.map((row) => (
-              <div
-                key={row.key}
-                className="rounded-lg border bg-white px-3 py-2 space-y-1.5"
-              >
-                <div className="flex justify-between text-xs gap-2">
+              <div key={row.key} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700">{row.label}</span>
-                  <span className="tabular-nums text-muted-foreground">
+                  <span className="font-mono text-slate-600 tabular-nums">
                     {row.value}
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className={`h-full rounded-full ${healthStyles?.bar ?? "bg-slate-400"}`}
+                    className="h-full rounded-full bg-[#7C5CFC]"
                     style={{ width: `${row.value}%` }}
                   />
                 </div>
-                <p className="text-[10px] text-muted-foreground">{row.hint}</p>
               </div>
             ))}
           </div>
         )}
 
-        <GrowthCoachPanel chatId={chatId} />
-
-        <ThemeClustersPanel chatId={chatId} clusters={themeClusters} />
-
-        <div className="flex items-start justify-between gap-3 flex-wrap">
+        {/* 4 Clean Open Metrics */}
+        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-4 lg:grid-cols-2">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Sentiment mix
-            </h2>
+            <p className="text-xs text-slate-500">Comments</p>
+            <p className="mt-0.5 text-lg font-semibold text-slate-900 tabular-nums">
+              {stats.total}
+            </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {summary && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 text-xs"
-                disabled={postLoading}
-                onClick={handleCommunityPost}
-              >
-                {postLoading
-                  ? "Drafting…"
-                  : communityPost
-                    ? "Regenerate post"
-                    : "Draft pinned post"}
-              </Button>
-            )}
-            {summary && (
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                className="text-xs font-medium text-indigo-600 hover:underline"
-              >
-                {expanded ? "Hide brief" : "Show full brief"}
-              </button>
-            )}
+          <div>
+            <p className="text-xs text-slate-500">Positive</p>
+            <p className="mt-0.5 text-lg font-semibold text-emerald-600 tabular-nums">
+              {stats.positivePct}%{" "}
+              <span className="text-xs font-normal text-slate-400">
+                ({stats.positive})
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Neutral</p>
+            <p className="mt-0.5 text-lg font-semibold text-slate-700 tabular-nums">
+              {stats.neutralPct}%{" "}
+              <span className="text-xs font-normal text-slate-400">
+                ({stats.neutral})
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Negative</p>
+            <p className="mt-0.5 text-lg font-semibold text-rose-600 tabular-nums">
+              {stats.negativePct}%{" "}
+              <span className="text-xs font-normal text-slate-400">
+                ({stats.negative})
+              </span>
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          {cards.map((card) => (
-            <div
-              key={card.label}
-              className={`rounded-lg border px-3 py-2 ${card.accent}`}
-            >
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                {card.label}
-              </p>
-              <p className="text-xl font-semibold tabular-nums leading-tight mt-0.5">
-                {card.value}
-              </p>
-              <p className="text-[11px] text-muted-foreground truncate">
-                {card.sub}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex h-2.5 rounded-full overflow-hidden bg-slate-100">
+        {/* Distribution Bar */}
+        <div className="mt-4 space-y-2">
+          <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
             <div
               className="bg-emerald-500 transition-all"
               style={{ width: `${stats.positivePct}%` }}
             />
             <div
-              className="bg-slate-400 transition-all"
+              className="bg-slate-300 transition-all"
               style={{ width: `${stats.neutralPct}%` }}
             />
             <div
-              className="bg-red-500 transition-all"
+              className="bg-rose-500 transition-all"
               style={{ width: `${stats.negativePct}%` }}
             />
           </div>
-          <div className="flex gap-3 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" /> Positive
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-slate-400" /> Neutral
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-red-500" /> Negative
-            </span>
+          <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
+            <span>Positive {stats.positivePct}%</span>
+            <span aria-hidden="true">·</span>
+            <span>Neutral {stats.neutralPct}%</span>
+            <span aria-hidden="true">·</span>
+            <span>Negative {stats.negativePct}%</span>
           </div>
         </div>
 
+        {/* Highlights */}
         {(topPositive.length > 0 || topNegative.length > 0) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
             {topPositive.length > 0 && (
-              <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 mb-1.5">
-                  Top praise
+              <div>
+                <p className="text-xs font-semibold text-emerald-700">
+                  Top Praise
                 </p>
-                <ul className="space-y-1.5">
+                <ul className="mt-1.5 space-y-1.5">
                   {topPositive.map((c) => (
                     <li
                       key={c.id}
-                      className="text-xs text-slate-700 line-clamp-2"
+                      className="line-clamp-2 text-xs leading-relaxed text-slate-600"
                     >
-                      <span className="font-medium">
+                      <span className="font-medium text-slate-900">
                         {c.authorDisplayName ?? "Viewer"}:
                       </span>{" "}
                       {c.text}
@@ -407,17 +347,17 @@ const InsightsDashboard = ({
               </div>
             )}
             {topNegative.length > 0 && (
-              <div className="rounded-lg border border-red-100 bg-red-50/40 p-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-800 mb-1.5">
-                  Top criticism
+              <div>
+                <p className="text-xs font-semibold text-rose-700">
+                  Top Criticism
                 </p>
-                <ul className="space-y-1.5">
+                <ul className="mt-1.5 space-y-1.5">
                   {topNegative.map((c) => (
                     <li
                       key={c.id}
-                      className="text-xs text-slate-700 line-clamp-2"
+                      className="line-clamp-2 text-xs leading-relaxed text-slate-600"
                     >
-                      <span className="font-medium">
+                      <span className="font-medium text-slate-900">
                         {c.authorDisplayName ?? "Viewer"}:
                       </span>{" "}
                       {c.text}
@@ -428,42 +368,97 @@ const InsightsDashboard = ({
             )}
           </div>
         )}
+      </section>
 
-        {postError && <p className="text-xs text-red-500">{postError}</p>}
+      {/* Deep-Dive Explorer Card */}
+      <section className="rounded-[22px] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/60">
+        <div className="flex items-center gap-1 rounded-full bg-[#F4F5F9] p-1">
+          {explorerTabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setExplorerTab(t.key)}
+              className={`flex-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium transition ${
+                explorerTab === t.key
+                  ? "bg-[#7C5CFC] text-white shadow-[0_4px_12px_-2px_rgba(124,92,252,0.4)]"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-        {communityPost && (
-          <div className="rounded-lg border border-indigo-100 bg-indigo-50/30 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
-                Pinned / community post draft
-              </p>
-              <button
-                type="button"
-                className="text-[11px] text-indigo-600 hover:underline"
-                onClick={copyPost}
-              >
-                {postCopied ? "Copied" : "Copy"}
-              </button>
+        <div className="mt-4">
+          {explorerTab === "themes" && (
+            <ThemeClustersPanel chatId={chatId} clusters={themeClusters} />
+          )}
+
+          {explorerTab === "coach" && <GrowthCoachPanel chatId={chatId} />}
+
+          {explorerTab === "brief" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Creator Brief
+                </h3>
+                {summary && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 rounded-full border-slate-200 px-3.5 text-xs"
+                    disabled={postLoading}
+                    onClick={handleCommunityPost}
+                  >
+                    {postLoading
+                      ? "Drafting…"
+                      : communityPost
+                        ? "Regenerate post"
+                        : "Draft pinned post"}
+                  </Button>
+                )}
+              </div>
+
+              {postError && <p className="text-xs text-rose-600">{postError}</p>}
+
+              {communityPost && (
+                <div className="rounded-2xl bg-[#F6F7FB] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#7C5CFC]">
+                      Pinned post draft
+                    </span>
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-[#7C5CFC] hover:underline"
+                      onClick={copyPost}
+                    >
+                      {postCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+                    {communityPost}
+                  </p>
+                </div>
+              )}
+
+              {summary ? (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+                  {summary}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No creator brief generated yet for this project.
+                </p>
+              )}
             </div>
-            <p className="text-sm whitespace-pre-wrap leading-relaxed text-slate-800">
-              {communityPost}
-            </p>
-          </div>
-        )}
+          )}
 
-        {expanded && summary && (
-          <div className="rounded-lg border bg-slate-50 p-3 max-h-48 overflow-y-auto">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-              Creator brief
-            </p>
-            <div className="text-sm whitespace-pre-wrap leading-relaxed text-slate-800">
-              {summary}
-            </div>
-          </div>
-        )}
-
-        <BenchmarkPanel chatId={chatId} videoId={videoId} />
-      </div>
+          {explorerTab === "benchmark" && (
+            <BenchmarkPanel chatId={chatId} videoId={videoId} />
+          )}
+        </div>
+      </section>
     </div>
   );
 };

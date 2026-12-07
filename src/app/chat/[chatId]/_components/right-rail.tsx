@@ -29,15 +29,15 @@ const RightRail = ({ chatId, comments, triageItems }: Props) => {
   ).length;
 
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <div className="flex gap-1 mb-3 border-b pb-2">
+    <div className="flex h-full min-h-0 flex-col rounded-[22px] bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/60">
+      <div className="mb-4 flex shrink-0 items-center gap-1 rounded-full bg-[#F4F5F9] p-1">
         <button
           type="button"
           onClick={() => setTab("triage")}
-          className={`text-xs px-3 py-1.5 rounded-md font-medium ${
+          className={`flex-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
             tab === "triage"
-              ? "bg-slate-900 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-[#7C5CFC] text-white shadow-[0_4px_12px_-2px_rgba(124,92,252,0.4)]"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Triage{openCount ? ` (${openCount})` : ""}
@@ -45,17 +45,17 @@ const RightRail = ({ chatId, comments, triageItems }: Props) => {
         <button
           type="button"
           onClick={() => setTab("all")}
-          className={`text-xs px-3 py-1.5 rounded-md font-medium ${
+          className={`flex-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
             tab === "all"
-              ? "bg-slate-900 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-[#7C5CFC] text-white shadow-[0_4px_12px_-2px_rgba(124,92,252,0.4)]"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          All comments
+          All Comments ({comments.length})
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "triage" ? (
           <TriageInbox chatId={chatId} items={triageItems} />
         ) : (

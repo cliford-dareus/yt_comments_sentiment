@@ -2,6 +2,7 @@ import getAllChats from "./_actions/get-all-chats";
 import ChatItemsWrapper from "./_component/chat-item-wrapper";
 import { getUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import CreateProjectDialog from "../dashboard/_components/create-project-dialog";
 
 type Props = {
   searchParams: {
@@ -25,19 +26,23 @@ const Chat = async ({ searchParams }: Props) => {
     userId: user.id,
   });
 
-  const pageCount = Math.ceil((len as number) / limit);
+  const pageCount = Math.ceil(((len as number) || 0) / limit);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-          Projects
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Video analyses you've run — open one to chat, triage, or draft
-          replies.
-        </p>
+    <div className="mx-auto max-w-[1360px] px-4 py-7 sm:px-6 lg:px-8">
+      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[30px] font-semibold tracking-tight text-slate-900">
+            Projects
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Video analyses you&apos;ve run — open one to chat, triage replies,
+            or inspect themes.
+          </p>
+        </div>
+        <CreateProjectDialog />
       </div>
+
       <ChatItemsWrapper
         chats={
           chats as {

@@ -1,13 +1,8 @@
-import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { Document } from "langchain/document";
-import { TaskType } from "@google/generative-ai";
+import { assertGeminiConfigured, gemini } from "./gemini";
 
 const BATCH_SIZE = 100;
-
-const embeddings = new GoogleGenerativeAIEmbeddings({
-  model: "embedding-001", // 768 dimensions
-  taskType: TaskType.RETRIEVAL_DOCUMENT,
-});
+const EMBEDDING_MODEL = "text-embedding-004";
 
 /**
  * Embed a slice of documents starting at `startIndex`.
@@ -20,16 +15,32 @@ export const getEmbeddingBatch = async (
   const batch = splitDocs.slice(startIndex, startIndex + BATCH_SIZE);
   if (!batch.length) return [];
 
-  const emb = await embeddings.embedDocuments(
-    batch.map((doc) => doc.pageContent),
-  );
-  return emb;
+  assertGeminiConfigured();
+  const res = await gemini.models.embedContent({
+    model: EMBEDDING_MODEL,
+    contents: batch.map((doc) => doc.pageContent),
+    config: {
+      taskType: "RETRIEVAL_DOCUMENT",
+      outputDimensionality: 768,
+    },
+  });
+
+  return (res.embeddings ?? []).map((e) => e.values ?? []);
 };
 
 export const getEmbedding = async (text: string) => {
   try {
+    assertGeminiConfigured();
     const query = text.replace(/\n/g, " ");
-    return await embeddings.embedQuery(query);
+    const res = await gemini.models.embedContent({
+      model: EMBEDDING_MODEL,
+      contents: query,
+      config: {
+        taskType: "RETRIEVAL_QUERY",
+        outputDimensionality: 768,
+      },
+    });
+    return res.embeddings?.[0]?.values ?? null;
   } catch (error) {
     console.error("Error generating embedding:", error);
     return null;

@@ -108,15 +108,6 @@ export async function dispatchWorker(
     }
   };
 
-  // Prefer waitUntil so the fetch outlives the parent serverless response
-  try {
-    const { waitUntil } = await import("@vercel/functions");
-    waitUntil(run());
-    return;
-  } catch {
-    // Not on Vercel or package missing — fire and forget
-  }
-
   void run();
 }
 

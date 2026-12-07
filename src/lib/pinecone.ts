@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
+import { supabase_bucket } from "./supabase-bucket";
 import { Document } from "langchain/document";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
 import { CSVLoader } from "@langchain/community/document_loaders/fs/csv";
@@ -11,12 +11,12 @@ import { getEmbeddingBatch } from "./embedding";
 const BATCH_SIZE = 100;
 
 const loadSupabaseToPinecone = async (file_name: string) => {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_KEY!,
-  );
+  if (!process.env.PINECONE_API_KEY || !process.env.PINECONE_INDEX_NAME) {
+    console.warn("[AI Studio] Pinecone not configured — skipping indexing");
+    return null;
+  }
 
-  const { data, error } = await supabase.storage
+  const { data, error } = await supabase_bucket.storage
     .from("yt_comment_bucket")
     .download(file_name);
 
@@ -96,8 +96,11 @@ export const deleteVectorInPinecone = async ({
 }: {
   file_name: string;
 }) => {
+  if (!process.env.PINECONE_API_KEY || !process.env.PINECONE_INDEX_NAME) {
+    return null;
+  }
   const pinecone = await getPinconeClient();
-  const index = pinecone.index(process.env.PINECONE_INDEX_NAME!);
+  const index = pinecone.index(process.env.PINECONE_INDEX_NAME);
 
   try {
     // Delete the entire namespace for this file
@@ -110,8 +113,11 @@ export const deleteVectorInPinecone = async ({
 };
 
 export const getPinconeClient = async () => {
+  if (!process.env.PINECONE_API_KEY) {
+    throw new Error("PINECONE_API_KEY is not configured");
+  }
   return new Pinecone({
-    apiKey: process.env.PINECONE_API_KEY!,
+    apiKey: process.env.PINECONE_API_KEY,
   });
 };
 

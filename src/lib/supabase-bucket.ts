@@ -1,9 +1,25 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-export const supabase_bucket = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_KEY!,
-);
+function createSafeBucketClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_KEY;
+  if (!url || !key) {
+    console.warn("[AI Studio] Supabase storage not configured — using mock");
+    const mockBucket = {
+      upload: async () => ({ data: null, error: new Error("Supabase not configured") }),
+      download: async () => ({ data: null, error: new Error("Supabase not configured") }),
+      remove: async () => ({ data: null, error: null }),
+      createSignedUrl: async () => ({ data: null, error: new Error("Supabase not configured") }),
+    };
+    return {
+      rpc: async () => ({ data: null, error: null }),
+      storage: { from: () => mockBucket },
+    } as unknown as SupabaseClient;
+  }
+  return createClient(url, key);
+}
+
+export const supabase_bucket = createSafeBucketClient();
 
 export const uploadToSupabase = async (
   videoName: string,

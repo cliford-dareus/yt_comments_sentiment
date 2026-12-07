@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { google, type youtube_v3 } from "googleapis";
 import { db } from "@/lib/db";
 import { $channelScans, $channelScanVideos } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -102,7 +102,7 @@ async function resolveChannel(input: string) {
   const youtube = youtubeClient();
 
   try {
-    let res;
+    let res: { data: youtube_v3.Schema$ChannelListResponse };
     if (parsed.kind === "id") {
       res = await youtube.channels.list({
         part: ["snippet", "contentDetails", "statistics"],
@@ -114,7 +114,7 @@ async function resolveChannel(input: string) {
         part: ["snippet", "contentDetails", "statistics"],
         forHandle: parsed.value,
         maxResults: 1,
-      });
+      } as youtube_v3.Params$Resource$Channels$List & { forHandle?: string });
     } else {
       res = await youtube.channels.list({
         part: ["snippet", "contentDetails", "statistics"],

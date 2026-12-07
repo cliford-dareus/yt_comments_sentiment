@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { google, type youtube_v3 } from "googleapis";
 import { generateCSV } from "@/lib/utils";
 import { uploadToSupabase } from "@/lib/supabase-bucket";
 import { db } from "@/lib/db";
@@ -86,9 +86,7 @@ export async function fetchAndStoreYoutubeComments(params: {
     auth: process.env.YOUTUBE_API_KEY,
   });
 
-  const commentThreads: NonNullable<
-    Awaited<ReturnType<typeof youtube.commentThreads.list>>["data"]["items"]
-  > = [];
+  const commentThreads: youtube_v3.Schema$CommentThread[] = [];
 
   let pageToken: string | undefined;
   let pagesFetched = 0;

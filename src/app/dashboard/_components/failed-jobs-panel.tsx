@@ -88,27 +88,33 @@ const FailedJobsPanel = ({ jobs: initial }: Props) => {
   };
 
   return (
-    <div className="mt-8">
-      <h2 className="text-xl font-medium">Failed analyses</h2>
-      <p className="text-sm text-muted-foreground mt-1 mb-3">
-        These jobs didn't finish. Retry when quota or the network is available.
-      </p>
+    <section className="mt-6 rounded-[22px] bg-white p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)] ring-1 ring-slate-200/60">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">
+            Failed analyses
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            These jobs didn&apos;t finish. Retry when quota or the network is available.
+          </p>
+        </div>
+      </div>
 
       {localError && (
-        <p className="text-sm text-red-500 mb-2">{localError}</p>
+        <p className="mt-3 text-xs text-red-600">{localError}</p>
       )}
 
-      <ul className="space-y-2">
+      <ul className="mt-4 divide-y divide-slate-100">
         {jobs.map((job) => (
           <li
             key={job.id}
-            className="rounded-lg border border-red-100 bg-red-50/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4"
+            className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4"
           >
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-slate-900">
                 {job.videoId ?? job.videoInput}
               </p>
-              <p className="text-xs text-red-700/90 line-clamp-2 mt-0.5">
+              <p className="mt-0.5 line-clamp-2 text-xs text-red-600">
                 {job.error ?? "Unknown error"}
               </p>
             </div>
@@ -116,6 +122,7 @@ const FailedJobsPanel = ({ jobs: initial }: Props) => {
               type="button"
               size="sm"
               variant="outline"
+              className="h-8 rounded-full border-slate-200 px-4 text-xs"
               disabled={retryingId === job.id}
               onClick={() => handleRetry(job.id)}
             >
@@ -124,7 +131,7 @@ const FailedJobsPanel = ({ jobs: initial }: Props) => {
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 };
 

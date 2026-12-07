@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { db } from "@/lib/db";
 import { $sentiment } from "@/lib/db/schema";
 import { generateText, withRetry } from "@/lib/gemini";
+import { supabase_bucket } from "@/lib/supabase-bucket";
 
 /**
  * Legacy path: analyze a CSV of comments stored in Supabase.
@@ -20,12 +20,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_KEY!,
-    );
-
-    const { data, error } = await supabase.storage
+    const { data, error } = await supabase_bucket.storage
       .from("yt_comment_bucket")
       .download(file_name);
 
