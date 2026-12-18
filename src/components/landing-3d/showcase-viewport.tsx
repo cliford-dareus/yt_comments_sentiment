@@ -1,727 +1,1055 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import {
-  ChevronDown,
-  ChevronUp,
+  Activity,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Layers,
+  MessageSquareText,
   Pause,
   Play,
-  RotateCcw,
+  Reply,
+  Sparkles,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { createShowcaseRig, ShowcaseRig } from "./showcase-rig";
 import {
-  applyFinishPreset,
-  buildShowcaseMaterials,
-  disposeShowcaseMaterials,
-  type ShowcaseMaterialSet,
-} from "./materials";
-import { buildSentimentShowcase } from "./scene-models";
-import {
-  FINISH_PRESETS,
-  MODE_METADATA,
-  type FinishPreset,
-  type InspectablePart,
-  type ShowcaseMode,
+  SHOWCASE_CHAPTERS,
+  SHOWCASE_COMMENTS,
+  ShowcaseChapterId,
+  WORKFLOW_NODES,
 } from "./types";
 
-const _targetCameraPos = new THREE.Vector3();
-const _targetOrbitLook = new THREE.Vector3();
-const _pointerNdc = new THREE.Vector2();
-const _raycaster = new THREE.Raycaster();
-
-const SW_GL_RE =
-  /swiftshader|llvmpipe|software|mesa offscreen|angle.*swiftshader/i;
-
-function detectSoftwareWebGL(): boolean {
+function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
-    const probeCanvas = document.createElement("canvas");
-    const gl =
-      probeCanvas.getContext("webgl2") ||
-      probeCanvas.getContext("webgl") ||
-      (probeCanvas.getContext("experimental-webgl") as WebGLRenderingContext | null);
-    if (!gl) return true;
-
-    let rendererStr = "";
     const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    if (dbg) {
-      rendererStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "");
-    }
-    if (!rendererStr) {
-      rendererStr = String(gl.getParameter(gl.RENDERER) ?? "");
-    }
-    const loseExt = gl.getExtension("WEBGL_lose_context");
-    if (loseExt) {
-      loseExt.loseContext();
-    }
-    return SW_GL_RE.test(rendererStr);
+    const renderer = dbg
+      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+      : String(gl.getParameter(gl.RENDERER));
+    return /swiftshader|llvmpipe|software|subzero|lavapipe/i.test(renderer);
   } catch {
-    return true;
+    return false;
   }
 }
 
+const NODE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  brief: Sparkles,
+  clusters: Layers,
+  replies: Reply,
+  chat: MessageSquareText,
+  health: Activity,
+};
+
+type InspectorTab = "structured" | "brief" | "json";
+type TriageFilter = "all" | "Needs reply" | "Resolved";
+
+interface HubAnchors {
+  cx: number;
+  cy: number;
+  lx: number;
+  ly: number;
+  rx: number;
+  ry: number;
+  bx: number;
+  by: number;
+}
+
+const DEFAULT_ANCHORS: HubAnchors = {
+  cx: 50,
+  cy: 56,
+  lx: 36,
+  ly: 56,
+  rx: 64,
+  ry: 56,
+  bx: 50,
+  by: 64,
+};
+
 export function ShowcaseViewport() {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<ShowcaseRig | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
-  const [mode, setMode] = useState<ShowcaseMode>("core");
-  const [finish, setFinish] = useState<FinishPreset>("studio");
-  const [explode, setExplode] = useState<number>(0);
-  const [autoOrbit, setAutoOrbit] = useState<boolean>(true);
-  const [dockOpen, setDockOpen] = useState<boolean>(true);
-  const [hoveredPart, setHoveredPart] = useState<InspectablePart | null>(null);
-  const [selectedPart, setSelectedPart] = useState<InspectablePart | null>(null);
-  const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
+  const [chapterIndex, setChapterIndex] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(true);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [activeCommentIdx, setActiveCommentIdx] = useState(0);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("structured");
+  const [triageFilter, setTriageFilter] = useState<TriageFilter>("all");
+  const [selectedTriageId, setSelectedTriageId] = useState<string>("c2");
+  const [hubAnchors, setHubAnchors] = useState<HubAnchors>(DEFAULT_ANCHORS);
 
-  const modeRef = useRef<ShowcaseMode>(mode);
-  const explodeRef = useRef<number>(explode);
-  const autoOrbitRef = useRef<boolean>(autoOrbit);
-  const cameraAnimatingRef = useRef<boolean>(false);
-  const desiredCamPosRef = useRef<[number, number, number]>(
-    MODE_METADATA.core.cameraPos
-  );
-  const desiredTargetRef = useRef<[number, number, number]>(
-    MODE_METADATA.core.target
-  );
-  const isFirstModeEffectRef = useRef<boolean>(true);
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const materialsRef = useRef<ShowcaseMaterialSet | null>(null);
+  const chapter = SHOWCASE_CHAPTERS[chapterIndex];
+  const chapterId: ShowcaseChapterId = chapter.id;
+  const activeComment = SHOWCASE_COMMENTS[activeCommentIdx] ?? SHOWCASE_COMMENTS[0];
 
-  useEffect(() => {
-    modeRef.current = mode;
-    const preset = MODE_METADATA[mode];
-    desiredCamPosRef.current = preset.cameraPos;
-    desiredTargetRef.current = preset.target;
-    if (isFirstModeEffectRef.current) {
-      isFirstModeEffectRef.current = false;
-      return;
-    }
-    cameraAnimatingRef.current = true;
-  }, [mode]);
+  const chapterIdRef = useRef<ShowcaseChapterId>(chapterId);
+  chapterIdRef.current = chapterId;
 
-  useEffect(() => {
-    explodeRef.current = explode;
-  }, [explode]);
+  const filteredTriage = useMemo(() => {
+    if (triageFilter === "all") return SHOWCASE_COMMENTS.slice(0, 5);
+    return SHOWCASE_COMMENTS.filter((c) => c.status === triageFilter).slice(0, 5);
+  }, [triageFilter]);
 
-  useEffect(() => {
-    autoOrbitRef.current = autoOrbit;
-  }, [autoOrbit]);
+  const selectChapter = useCallback((index: number, pauseAuto = true) => {
+    const safeIdx = ((index % SHOWCASE_CHAPTERS.length) + SHOWCASE_CHAPTERS.length) % SHOWCASE_CHAPTERS.length;
+    setChapterIndex(safeIdx);
+    rigRef.current?.setChapter(SHOWCASE_CHAPTERS[safeIdx].id);
+    if (pauseAuto) setAutoPlay(false);
+  }, []);
 
-  useEffect(() => {
-    if (materialsRef.current) {
-      applyFinishPreset(materialsRef.current, finish);
-    }
-    if (sceneRef.current) {
-      const hex = FINISH_PRESETS[finish].horizonHex;
-      sceneRef.current.background = new THREE.Color(hex);
-      sceneRef.current.fog = new THREE.FogExp2(hex, 0.026);
-    }
-  }, [finish]);
-
-  const handleResetView = useCallback(() => {
-    setSelectedPart(null);
-    setExplode(0);
-    setMode("core");
-    desiredCamPosRef.current = MODE_METADATA.core.cameraPos;
-    desiredTargetRef.current = MODE_METADATA.core.target;
-    cameraAnimatingRef.current = true;
-    setAutoOrbit(true);
+  const stepChapter = useCallback((delta: number) => {
+    setChapterIndex((prev) => {
+      const next = ((prev + delta) % SHOWCASE_CHAPTERS.length + SHOWCASE_CHAPTERS.length) % SHOWCASE_CHAPTERS.length;
+      rigRef.current?.setChapter(SHOWCASE_CHAPTERS[next].id);
+      return next;
+    });
+    setAutoPlay(false);
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === "h" || e.key === "H") {
-        setDockOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches) {
+      setAutoPlay(false);
+    }
   }, []);
 
   useEffect(() => {
-    const mount = canvasMountRef.current;
-    if (!mount) return;
+    if (!autoPlay) return;
+    const timer = window.setInterval(() => {
+      setChapterIndex((prev) => {
+        const next = (prev + 1) % SHOWCASE_CHAPTERS.length;
+        rigRef.current?.setChapter(SHOWCASE_CHAPTERS[next].id);
+        return next;
+      });
+    }, 6800);
+    return () => window.clearInterval(timer);
+  }, [autoPlay]);
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
-      setAutoOrbit(false);
-    }
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    const stageEl = stageRef.current;
+    if (!container || !stageEl) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
-    let renderer: THREE.WebGLRenderer;
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
 
+    let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         alpha: false,
-        powerPreference: isSoftwareGl ? "low-power" : "high-performance",
+        powerPreference: "high-performance",
       });
     } catch {
       setWebglUnavailable(true);
       return;
     }
 
-    const maxPixelRatio = isSoftwareGl
-      ? 1
-      : Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(maxPixelRatio);
+    const gl = renderer.getContext();
+    const isSoftwareGl = detectSoftwareWebGL(gl);
+
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
-    renderer.domElement.style.display = "block";
-    renderer.domElement.style.touchAction = "pan-y";
+    if (!isSoftwareGl) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
 
-    mount.innerHTML = "";
-    mount.appendChild(renderer.domElement);
-
-    const width = Math.max(mount.clientWidth, 320);
-    const height = Math.max(mount.clientHeight, 320);
-    renderer.setSize(width, height, false);
+    const canvas = renderer.domElement;
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+    canvas.style.display = "block";
+    container.innerHTML = "";
+    container.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    const initialHorizon = FINISH_PRESETS.studio.horizonHex;
-    scene.background = new THREE.Color(initialHorizon);
-    scene.fog = new THREE.FogExp2(initialHorizon, 0.026);
-    sceneRef.current = scene;
+    scene.background = new THREE.Color("#F3F5FB");
+
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
+    camera.position.set(0, 0.04, width < 640 ? 11.2 : 8.55);
+    camera.lookAt(0, 0, 0);
+    cameraRef.current = camera;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.72;
-    roomEnv.dispose();
     pmrem.dispose();
 
-    const hemiLight = new THREE.HemisphereLight("#E0E7FF", "#CBD5E1", 0.55);
+    const hemiLight = new THREE.HemisphereLight("#FFFFFF", "#DCE2F2", 1.1);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight("#FFF7ED", 2.05);
-    keyLight.position.set(4.5, 6.8, 4.2);
+    const keyLight = new THREE.DirectionalLight("#FFFDF9", 1.65);
+    keyLight.position.set(4.5, 6.2, 6.4);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
-      keyLight.shadow.camera.far = 18;
-      keyLight.shadow.camera.left = -4.5;
-      keyLight.shadow.camera.right = 4.5;
-      keyLight.shadow.camera.top = 4.5;
-      keyLight.shadow.camera.bottom = -4.5;
-      keyLight.shadow.bias = -0.0004;
-      keyLight.shadow.normalBias = 0.02;
+      keyLight.shadow.camera.far = 20;
+      keyLight.shadow.bias = -0.0006;
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight("#A78BFA", 1.15);
-    rimLight.position.set(-4.8, 3.6, -4.4);
+    const rimLight = new THREE.DirectionalLight("#8B5CF6", 0.72);
+    rimLight.position.set(-5.0, 2.5, -3.5);
     scene.add(rimLight);
 
-    if (!isSoftwareGl) {
-      RectAreaLightUniformsLib.init();
-      const softboxTop = new THREE.RectAreaLight("#FFFFFF", 2.2, 5.2, 5.2);
-      softboxTop.position.set(0, 6.4, 0.4);
-      softboxTop.lookAt(0, 1.3, 0);
-      scene.add(softboxTop);
-
-      const softboxSide = new THREE.RectAreaLight("#38BDF8", 1.35, 3.6, 2.4);
-      softboxSide.position.set(-5.2, 2.4, 2.8);
-      softboxSide.lookAt(0, 1.4, 0);
-      scene.add(softboxSide);
-    }
-
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
-    camera.position.set(...MODE_METADATA.core.cameraPos);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(...MODE_METADATA.core.target);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.06;
-    controls.enablePan = false;
-    controls.enableZoom = true;
-    controls.minDistance = 4.2;
-    controls.maxDistance = 10.5;
-    controls.minPolarAngle = 0.35;
-    controls.maxPolarAngle = Math.PI / 2 - 0.06;
-    controls.autoRotateSpeed = 0.72;
-    controls.update();
-
-    const handleControlStart = () => {
-      cameraAnimatingRef.current = false;
-    };
-    controls.addEventListener("start", handleControlStart);
+    const fillLight = new THREE.DirectionalLight("#E0E7FF", 0.65);
+    fillLight.position.set(-4.2, -1.0, 5.2);
+    scene.add(fillLight);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const materials = buildShowcaseMaterials(isSoftwareGl, maxAniso);
-    materialsRef.current = materials;
-    applyFinishPreset(materials, "studio");
-
-    const rig = buildSentimentShowcase(materials);
+    const rig = createShowcaseRig(maxAniso);
+    rig.setChapter(chapterIdRef.current);
     scene.add(rig.root);
+    rigRef.current = rig;
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.max(Math.round(entry.contentRect.width), 280);
-      const h = Math.max(Math.round(entry.contentRect.height), 280);
+    let pointerX = 0;
+    let pointerY = 0;
+    const handlePointerMove = (e: PointerEvent) => {
+      const rect = stageEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointerX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      pointerY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    };
+    const handlePointerLeave = () => {
+      pointerX = 0;
+      pointerY = 0;
+    };
+    stageEl.addEventListener("pointermove", handlePointerMove, { passive: true });
+    stageEl.addEventListener("pointerleave", handlePointerLeave, { passive: true });
+
+    const handleResize = () => {
+      if (!renderer || !container) return;
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
+      camera.position.z = w < 640 ? 11.4 : w < 960 ? 9.6 : 8.55;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-    });
-    resizeObserver.observe(mount);
-
-    let lastRaycastMs = 0;
-    let pointerDownPos = { x: 0, y: 0 };
-
-    const pickPart = (clientX: number, clientY: number): InspectablePart | null => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return null;
-      _pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      _pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      _raycaster.setFromCamera(_pointerNdc, camera);
-      const hits = _raycaster.intersectObjects(rig.interactiveTargets, false);
-      if (hits.length === 0) return null;
-      const hitObj = hits[0].object;
-      return (hitObj.userData?.inspect as InspectablePart | undefined) ?? null;
     };
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
 
-    const onPointerMove = (e: PointerEvent) => {
-      const now = performance.now();
-      if (now - lastRaycastMs < 48) return;
-      lastRaycastMs = now;
-      const part = pickPart(e.clientX, e.clientY);
-      renderer.domElement.style.cursor = part ? "pointer" : "grab";
-      setHoveredPart((prev) => (prev?.id === part?.id ? prev : part));
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-      renderer.domElement.style.cursor = "grabbing";
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      renderer.domElement.style.cursor = "grab";
-      const dist = Math.hypot(
-        e.clientX - pointerDownPos.x,
-        e.clientY - pointerDownPos.y
-      );
-      if (dist > 6) return;
-      const part = pickPart(e.clientX, e.clientY);
-      if (part) {
-        setSelectedPart(part);
-        desiredTargetRef.current = part.target;
-        desiredCamPosRef.current = part.cameraOffset;
-        cameraAnimatingRef.current = true;
-      }
-    };
-
-    const onPointerLeave = () => {
-      setHoveredPart(null);
-      renderer.domElement.style.cursor = "grab";
-    };
-
-    renderer.domElement.addEventListener("pointermove", onPointerMove);
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
-    renderer.domElement.addEventListener("pointerup", onPointerUp);
-    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
-
-    let contextLost = false;
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      contextLost = true;
-    };
-    const onContextRestored = () => {
-      contextLost = false;
-    };
-    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
-    renderer.domElement.addEventListener(
-      "webglcontextrestored",
-      onContextRestored
-    );
-
-    let isDocumentVisible = !document.hidden;
-    let isInViewport = true;
-
-    const onVisibilityChange = () => {
-      isDocumentVisible = !document.hidden;
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
+    let inView = true;
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
-        isInViewport = entries[0]?.isIntersecting ?? true;
+        inView = entries[0]?.isIntersecting ?? true;
       },
       { threshold: 0.05 }
     );
-    intersectionObserver.observe(mount);
+    intersectionObserver.observe(stageEl);
+
+    let tabVisible = !document.hidden;
+    const handleVisibility = () => {
+      tabVisible = !document.hidden;
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    let contextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+    };
+    const handleContextRestored = () => {
+      contextLost = false;
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    canvas.addEventListener("webglcontextrestored", handleContextRestored);
 
     let rafId = 0;
-    let swTimerId: number | null = null;
+    let fenceTimer = 0;
     let disposed = false;
-    let lastTime: number | null = null;
+    let lastTime = performance.now();
     let elapsed = 0;
+    let lastReportedComment = -1;
+    let lastAnchorUpdate = 0;
 
-    const afterDraw = (cb: () => void) => {
-      if (disposed) return;
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (gl && typeof gl.fenceSync === "function") {
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
+    const outC = { x: 50, y: 56 };
+    const outL = { x: 36, y: 56 };
+    const outR = { x: 64, y: 56 };
+    const outB = { x: 50, y: 64 };
+
+    function afterSoftwareDraw(cb: () => void) {
+      const gl2 = gl as WebGL2RenderingContext;
+      if (typeof gl2.fenceSync === "function") {
+        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
         const poll = () => {
           if (disposed) {
-            if (sync) gl.deleteSync(sync);
+            if (sync) gl2.deleteSync(sync);
             return;
           }
-          const state = sync
-            ? gl.getSyncParameter(sync, gl.SYNC_STATUS)
-            : gl.SIGNALED;
-          if (state === gl.UNSIGNALED) {
-            swTimerId = window.setTimeout(poll, 5);
+          const status = sync
+            ? gl2.getSyncParameter(sync, gl2.SYNC_STATUS)
+            : gl2.SIGNALED;
+          if (status === gl2.SIGNALED) {
+            if (sync) gl2.deleteSync(sync);
+            fenceTimer = window.setTimeout(cb, 80);
           } else {
-            if (sync) gl.deleteSync(sync);
-            swTimerId = window.setTimeout(cb, 80);
+            fenceTimer = window.setTimeout(poll, 16);
           }
         };
-        swTimerId = window.setTimeout(poll, 5);
+        fenceTimer = window.setTimeout(poll, 16);
       } else {
-        swTimerId = window.setTimeout(cb, 80);
+        fenceTimer = window.setTimeout(cb, 120);
       }
-    };
+    }
 
-    const tick = (now: number) => {
+    function tick(now: number) {
       if (disposed) return;
 
-      if (contextLost || !isDocumentVisible || !isInViewport) {
-        lastTime = null;
-        swTimerId = window.setTimeout(() => {
-          if (!disposed) {
-            rafId = window.requestAnimationFrame(tick);
-          }
-        }, 150);
-        return;
-      }
-
-      const rawDelta =
-        lastTime === null
-          ? 0
-          : Math.max(0, Math.min((now - lastTime) / 1000, 0.08));
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
       lastTime = now;
 
-      const delta = prefersReducedMotion ? 0.008 : rawDelta;
-      if (!prefersReducedMotion) {
-        elapsed += delta;
-      }
+      if (inView && tabVisible && !contextLost && renderer) {
+        elapsed += dt;
+        const result = rig.update(dt, elapsed, pointerX, pointerY, reducedMotion);
 
-      rig.update(elapsed, delta, explodeRef.current, modeRef.current);
+        if (result.activeCommentIndex !== lastReportedComment) {
+          lastReportedComment = result.activeCommentIndex;
+          setActiveCommentIdx(result.activeCommentIndex);
+        }
 
-      if (cameraAnimatingRef.current) {
-        _targetCameraPos.set(...desiredCamPosRef.current);
-        _targetOrbitLook.set(...desiredTargetRef.current);
+        renderer.render(scene, camera);
 
-        camera.position.x = THREE.MathUtils.damp(
-          camera.position.x,
-          _targetCameraPos.x,
-          5.5,
-          delta
-        );
-        camera.position.y = THREE.MathUtils.damp(
-          camera.position.y,
-          _targetCameraPos.y,
-          5.5,
-          delta
-        );
-        camera.position.z = THREE.MathUtils.damp(
-          camera.position.z,
-          _targetCameraPos.z,
-          5.5,
-          delta
-        );
-
-        controls.target.x = THREE.MathUtils.damp(
-          controls.target.x,
-          _targetOrbitLook.x,
-          6,
-          delta
-        );
-        controls.target.y = THREE.MathUtils.damp(
-          controls.target.y,
-          _targetOrbitLook.y,
-          6,
-          delta
-        );
-        controls.target.z = THREE.MathUtils.damp(
-          controls.target.z,
-          _targetOrbitLook.z,
-          6,
-          delta
-        );
-
-        if (
-          camera.position.distanceTo(_targetCameraPos) < 0.03 &&
-          controls.target.distanceTo(_targetOrbitLook) < 0.02
-        ) {
-          cameraAnimatingRef.current = false;
+        if (chapterIdRef.current === "workflow" && now - lastAnchorUpdate > 85) {
+          lastAnchorUpdate = now;
+          rig.getHubBoundsNDC(camera, outC, outL, outR, outB);
+          setHubAnchors({
+            cx: outC.x,
+            cy: outC.y,
+            lx: outL.x,
+            ly: outL.y,
+            rx: outR.x,
+            ry: outR.y,
+            bx: outB.x,
+            by: outB.y,
+          });
         }
       }
 
-      controls.autoRotate =
-        autoOrbitRef.current &&
-        !prefersReducedMotion &&
-        !cameraAnimatingRef.current;
-      controls.update();
-
-      renderer.render(scene, camera);
-
       if (isSoftwareGl) {
-        afterDraw(() => {
-          if (!disposed) {
-            rafId = window.requestAnimationFrame(tick);
-          }
+        afterSoftwareDraw(() => {
+          if (!disposed) rafId = window.requestAnimationFrame(tick);
         });
       } else {
         rafId = window.requestAnimationFrame(tick);
       }
-    };
+    }
 
     rafId = window.requestAnimationFrame(tick);
 
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
-      if (swTimerId !== null) {
-        window.clearTimeout(swTimerId);
-      }
+      window.clearTimeout(fenceTimer);
+      stageEl.removeEventListener("pointermove", handlePointerMove);
+      stageEl.removeEventListener("pointerleave", handlePointerLeave);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      controls.removeEventListener("start", handleControlStart);
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointerup", onPointerUp);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-      renderer.domElement.removeEventListener(
-        "webglcontextlost",
-        onContextLost
-      );
-      renderer.domElement.removeEventListener(
-        "webglcontextrestored",
-        onContextRestored
-      );
-      controls.dispose();
       rig.dispose();
-      disposeShowcaseMaterials(materials);
       envTarget.dispose();
-      renderer.dispose();
-      sceneRef.current = null;
-      materialsRef.current = null;
-      if (renderer.domElement.parentNode === mount) {
-        mount.removeChild(renderer.domElement);
-      }
+      renderer?.dispose();
+      rigRef.current = null;
+      cameraRef.current = null;
     };
   }, []);
 
-  const activeInspector = hoveredPart ?? selectedPart;
-  const activeModeInfo = MODE_METADATA[mode];
-  const readoutTitle = activeInspector
-    ? activeInspector.label
-    : activeModeInfo.title;
-  const readoutMetric = activeInspector
-    ? activeInspector.metric
-    : activeModeInfo.metric;
-  const readoutSummary = activeInspector
-    ? activeInspector.summary
-    : activeModeInfo.summary;
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      stepChapter(1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepChapter(-1);
+    }
+  };
+
+  const progressPct = ((chapterIndex + 1) / SHOWCASE_CHAPTERS.length) * 100;
+
+  const workflowPaths = useMemo(() => {
+    return WORKFLOW_NODES.map((node) => {
+      const targetX =
+        node.anchorSide === "left"
+          ? node.leftPct
+          : node.anchorSide === "right"
+            ? node.leftPct + 18
+            : node.leftPct + 9;
+      const targetY =
+        node.anchorSide === "top" ? node.topPct : node.topPct + 4.5;
+
+      const startX =
+        node.anchorSide === "left"
+          ? hubAnchors.rx
+          : node.anchorSide === "right"
+            ? hubAnchors.lx
+            : hubAnchors.bx;
+      const startY =
+        node.anchorSide === "top" ? hubAnchors.by : hubAnchors.cy;
+
+      const midX = (startX + targetX) * 0.5;
+      const d =
+        node.anchorSide === "top"
+          ? `M ${startX.toFixed(2)} ${startY.toFixed(2)} C ${startX.toFixed(2)} ${(startY + 9).toFixed(2)}, ${targetX.toFixed(2)} ${(targetY - 9).toFixed(2)}, ${targetX.toFixed(2)} ${targetY.toFixed(2)}`
+          : `M ${startX.toFixed(2)} ${startY.toFixed(2)} C ${midX.toFixed(2)} ${startY.toFixed(2)}, ${midX.toFixed(2)} ${targetY.toFixed(2)}, ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
+
+      return { id: node.id, accent: node.accent, d, sx: startX, sy: startY, tx: targetX, ty: targetY };
+    });
+  }, [hubAnchors]);
+
+  const activeTriageComment =
+    filteredTriage.find((c) => c.id === selectedTriageId) ?? filteredTriage[0];
 
   return (
     <div
-      ref={containerRef}
-      className="relative h-[500px] w-full overflow-hidden rounded-[24px] border border-slate-200/90 bg-[#EDF0F7] shadow-[0_24px_60px_-28px_rgba(15,23,42,0.18)] sm:h-[560px] lg:h-[600px]"
+      ref={stageRef}
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      aria-label="Comment.ai interactive 3D product showcase"
+      className="relative w-full h-[610px] sm:h-[650px] lg:h-[690px] overflow-hidden rounded-[28px] border border-slate-200/90 bg-[#F3F5FB] shadow-[0_24px_65px_-28px_rgba(15,23,42,0.18)] outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFC]/50"
     >
       <div
         ref={canvasMountRef}
-        className="h-full w-full"
-        aria-label="Interactive 3D Comment.ai Sentiment Prism showcase"
+        className="absolute inset-0 z-0"
+        aria-hidden="true"
       />
 
       {webglUnavailable && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#EDF0F7] px-6 text-center">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#7C5CFC]/10 text-[#7C5CFC]">
-            <Layers className="h-8 w-8" />
+        <div className="absolute inset-0 z-0 flex items-center justify-end bg-gradient-to-br from-[#F6F7FB] via-[#F1EFFC] to-[#ECEEF8] pr-10">
+          <div className="hidden w-[340px] space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-lg md:block">
+            {SHOWCASE_COMMENTS.slice(0, 3).map((c) => (
+              <div
+                key={c.id}
+                className="rounded-xl border border-slate-100 bg-slate-50/80 p-3"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900">{c.handle}</span>
+                  <span
+                    className="font-mono text-[11px] font-semibold"
+                    style={{ color: c.sentimentTone }}
+                  >
+                    {c.sentiment} · {Math.round(c.confidence * 100)}%
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  {c.text}
+                </p>
+              </div>
+            ))}
           </div>
-          <p className="text-base font-semibold text-slate-900">
-            Interactive 3D Sentiment Prism
-          </p>
-          <p className="mt-1.5 max-w-md text-sm text-slate-600">
-            Your browser has hardware-accelerated 3D disabled. Sign in to explore
-            live sentiment scoring, theme clusters, and reply triage.
-          </p>
         </div>
       )}
 
-      {/* Top-left non-blocking quiet readout (solid translucent surface, NO backdrop-blur) */}
-      <div className="pointer-events-none absolute left-4 top-4 right-4 flex items-start justify-between gap-4 sm:left-5 sm:top-5">
-        <div className="max-w-sm rounded-2xl border border-slate-200/90 bg-[#FFFFFF]/[0.94] px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span className="text-[#7C5CFC]">
-              {activeInspector ? activeInspector.category : activeModeInfo.label}
-            </span>
-            <span>·</span>
-            <span className="font-mono tabular-nums text-slate-700">
-              {readoutMetric}
-            </span>
-          </div>
-          <p className="mt-0.5 text-sm font-semibold text-slate-900">
-            {readoutTitle}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            {readoutSummary}
-          </p>
+      <div
+        className="absolute right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-2 sm:flex"
+        aria-label="Showcase progress"
+      >
+        <div className="relative h-40 w-[3px] overflow-hidden rounded-full bg-slate-300/75">
+          <div
+            className="absolute left-0 top-0 w-full rounded-full bg-[#7C5CFC] transition-all duration-500 ease-out"
+            style={{ height: `${progressPct}%` }}
+          />
         </div>
-
-        <p className="hidden rounded-xl border border-slate-200/80 bg-[#FFFFFF]/[0.92] px-3 py-1.5 text-xs font-medium text-slate-500 sm:block">
-          Drag to orbit · Scroll to zoom · Click a layer to inspect
-        </p>
+        <span className="font-mono text-[10px] font-semibold tabular-nums text-slate-500">
+          {chapter.index}
+        </span>
       </div>
 
-      {/* Collapsible bottom control dock (solid surface, zero backdrop-blur over WebGL) */}
-      <div className="absolute bottom-4 left-1/2 z-20 flex w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 flex-col items-center">
-        <button
-          type="button"
-          onClick={() => setDockOpen((prev) => !prev)}
-          aria-expanded={dockOpen}
-          className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:text-slate-900 whitespace-nowrap shrink-0"
-        >
-          {dockOpen ? (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" />
-              Hide controls
-            </>
-          ) : (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" />
-              Show controls
-            </>
-          )}
-        </button>
-
-        {dockOpen && (
-          <div className="w-full rounded-2xl border border-slate-200/90 bg-[#FFFFFF]/[0.96] p-3 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.2)] sm:px-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div
-                className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1"
-                role="tablist"
-                aria-label="3D Showcase Layers"
-              >
-                {(Object.keys(MODE_METADATA) as ShowcaseMode[]).map((key) => {
-                  const active = mode === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => {
-                        setSelectedPart(null);
-                        setMode(key);
-                      }}
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                        active
-                          ? "bg-[#7C5CFC] text-white shadow-sm"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {MODE_METADATA[key].label}
-                    </button>
-                  );
-                })}
+      <div className="pointer-events-none relative z-20 h-full w-full pb-16">
+        {chapterId === "overview" && (
+          <div className="flex h-full flex-col justify-between p-6 sm:p-10 lg:p-12">
+            <div className="grid h-full grid-cols-1 items-center lg:grid-cols-12">
+              <div className="pointer-events-auto max-w-lg lg:col-span-6">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                  {chapter.kicker}
+                </p>
+                <h1 className="mt-3 text-4xl font-semibold leading-[1.06] tracking-tight text-slate-900 sm:text-5xl lg:text-[56px]">
+                  {chapter.headlinePrimary}
+                  <span className="block text-slate-400">
+                    {chapter.headlineSecondary}
+                  </span>
+                </h1>
+                <p className="mt-4 max-w-md text-sm leading-relaxed text-slate-600 sm:text-base">
+                  {chapter.description}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Button
+                    asChild
+                    size="lg"
+                    className="h-11 rounded-full bg-[#7C5CFC] px-6 text-sm font-semibold text-white shadow-sm hover:bg-[#6A48F5] whitespace-nowrap shrink-0"
+                  >
+                    <Link href="/auth" className="inline-flex items-center gap-2">
+                      Get started free
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="outline"
+                    className="h-11 rounded-full border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0"
+                  >
+                    <a href="#features">See features</a>
+                  </Button>
+                </div>
               </div>
 
-              <label className="flex min-w-[155px] flex-1 items-center gap-2.5 text-xs font-medium text-slate-600 sm:max-w-[210px]">
-                <span className="whitespace-nowrap shrink-0">Explode</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={explode}
-                  onChange={(e) => setExplode(parseFloat(e.target.value))}
-                  aria-label="Explode 3D layers"
-                  className="h-1.5 w-full cursor-pointer accent-[#7C5CFC]"
-                />
-                <span className="w-9 text-right font-mono text-[11px] tabular-nums text-slate-500">
-                  {Math.round(explode * 100)}%
-                </span>
-              </label>
-
-              <div className="flex items-center gap-2">
-                <div
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2 py-1"
-                  aria-label="Material finish"
-                >
-                  {(Object.keys(FINISH_PRESETS) as FinishPreset[]).map(
-                    (presetKey) => {
-                      const preset = FINISH_PRESETS[presetKey];
-                      const active = finish === presetKey;
-                      return (
-                        <button
-                          key={presetKey}
-                          type="button"
-                          onClick={() => setFinish(presetKey)}
-                          title={preset.label}
-                          aria-label={preset.label}
-                          aria-pressed={active}
-                          className={`h-4 w-4 rounded-full border transition ${
-                            active
-                              ? "scale-110 border-slate-900 ring-2 ring-[#7C5CFC]/40"
-                              : "border-slate-300 hover:scale-105"
-                          }`}
-                          style={{ backgroundColor: preset.swatch }}
-                        />
-                      );
-                    }
-                  )}
+              <div className="relative hidden h-full lg:col-span-6 lg:block">
+                <div className="absolute right-[10%] top-[18%] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-sm">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                    Upper feed
+                  </p>
+                  <p className="text-xs font-medium text-slate-800">
+                    YouTube comments
+                  </p>
                 </div>
+                <div className="absolute right-[6%] bottom-[22%] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-sm">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-600">
+                    Active thread
+                  </p>
+                  <p className="text-xs font-medium text-slate-800">
+                    {activeComment.handle} · {activeComment.sentiment}
+                  </p>
+                </div>
+              </div>
+            </div>
 
-                <button
-                  type="button"
-                  onClick={() => setAutoOrbit((prev) => !prev)}
-                  title={autoOrbit ? "Pause rotation" : "Resume rotation"}
-                  aria-label={autoOrbit ? "Pause rotation" : "Resume rotation"}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 shrink-0"
-                >
-                  {autoOrbit ? (
-                    <Pause className="h-3.5 w-3.5" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                </button>
+            <div className="pointer-events-auto flex flex-wrap items-end justify-between gap-6 border-t border-slate-200/80 pt-5 max-w-xl">
+              <div>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                  Sample scan
+                </p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
+                  1,248{" "}
+                  <span className="text-sm font-medium text-slate-500">
+                    comments
+                  </span>
+                </p>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={handleResetView}
-                  title="Reset camera and layers"
-                  aria-label="Reset camera and layers"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 shrink-0"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                </button>
+              <div className="min-w-[220px] flex-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                  <span className="font-mono tabular-nums text-emerald-700">
+                    68% Positive
+                  </span>
+                  <span className="font-mono tabular-nums text-sky-700">
+                    21% Questions
+                  </span>
+                  <span className="font-mono tabular-nums text-amber-700">
+                    11% Critical
+                  </span>
+                </div>
+                <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                  <div className="h-full bg-emerald-500" style={{ width: "68%" }} />
+                  <div className="h-full bg-sky-400" style={{ width: "21%" }} />
+                  <div className="h-full bg-amber-400" style={{ width: "11%" }} />
+                </div>
               </div>
             </div>
           </div>
         )}
+
+        {chapterId === "sweep" && (
+          <div className="flex h-full flex-col justify-between p-6 sm:p-10 lg:p-12">
+            <div className="max-w-sm">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                {chapter.kicker}
+              </p>
+              <h2 className="mt-2.5 text-4xl font-semibold leading-[1.06] tracking-tight text-slate-900 sm:text-5xl lg:text-[58px]">
+                {chapter.headlinePrimary}
+              </h2>
+            </div>
+
+            <div className="ml-auto max-w-md text-right">
+              <h2 className="text-4xl font-semibold leading-[1.06] tracking-tight text-[#7C5CFC] sm:text-5xl lg:text-[58px]">
+                {chapter.headlineSecondary}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                {chapter.description}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {chapterId === "extract" && (
+          <div className="grid h-full grid-cols-1 items-center gap-6 p-6 sm:p-10 lg:grid-cols-12 lg:p-12">
+            <div className="hidden lg:col-span-5 lg:flex lg:h-full lg:flex-col lg:justify-between">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                  Optical parser
+                </p>
+                <p className="mt-1 text-xs font-medium text-slate-600">
+                  Live feed scanning thread{" "}
+                  <span className="font-mono font-semibold tabular-nums text-slate-900">
+                    {activeComment.handle}
+                  </span>
+                </p>
+              </div>
+              <p className="max-w-xs text-xs text-slate-500">
+                Every comment is scored for polarity, confidence, theme cluster,
+                and reply urgency.
+              </p>
+            </div>
+
+            <div className="pointer-events-auto lg:col-span-7">
+              <div className="mb-4">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                  {chapter.kicker}
+                </p>
+                <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+                  {chapter.headlinePrimary}{" "}
+                  <span className="text-slate-400">
+                    {chapter.headlineSecondary}
+                  </span>
+                </h2>
+              </div>
+
+              <div className="overflow-hidden rounded-[22px] border border-slate-200/90 bg-white/95 shadow-[0_20px_48px_-24px_rgba(15,23,42,0.2)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+                  <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1">
+                    {(
+                      [
+                        { id: "structured", label: "Structured" },
+                        { id: "brief", label: "Reply draft" },
+                        { id: "json", label: "JSON" },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setInspectorTab(t.id)}
+                        className={`rounded-full px-3.5 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                          inspectorTab === t.id
+                            ? "bg-white text-slate-900 shadow-sm"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="font-mono text-[11px] font-medium tabular-nums text-slate-500">
+                    {activeComment.handle} · {activeComment.timestamp}
+                  </span>
+                </div>
+
+                <div className="min-h-[250px] p-5">
+                  {inspectorTab === "structured" && (
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                          style={{
+                            backgroundColor: activeComment.avatarBg,
+                            color: activeComment.avatarInk,
+                          }}
+                        >
+                          {activeComment.initials}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium leading-relaxed text-slate-800">
+                            “{activeComment.text}”
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {activeComment.summary}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+                        <div>
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                            Sentiment
+                          </p>
+                          <p
+                            className="mt-1 text-sm font-semibold"
+                            style={{ color: activeComment.sentimentTone }}
+                          >
+                            {activeComment.sentiment}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                            Confidence
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900">
+                            {Math.round(activeComment.confidence * 100)}%
+                          </p>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                            Theme
+                          </p>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {activeComment.category}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>Signal confidence</span>
+                          <span className="font-mono tabular-nums font-semibold text-slate-700">
+                            {activeComment.likes} likes · {activeComment.suggestedAction}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${Math.round(activeComment.confidence * 100)}%`,
+                              backgroundColor: activeComment.sentimentTone,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {inspectorTab === "brief" && (
+                    <div className="space-y-4">
+                      <div>
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                          Recommended action
+                        </p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">
+                          {activeComment.suggestedAction}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-violet-100 bg-[#F5F3FF] p-4">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                          On-brand reply draft
+                        </p>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-800">
+                          {activeComment.draftReply}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-slate-500">
+                        <span>Grounded in video: {activeComment.videoTitle}</span>
+                        <span className="font-semibold text-slate-700">
+                          {activeComment.status}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {inspectorTab === "json" && (
+                    <pre className="overflow-x-auto rounded-xl bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200">
+{`{
+  "author": "${activeComment.handle}",
+  "sentiment": "${activeComment.sentiment.toLowerCase()}",
+  "confidence": ${activeComment.confidence.toFixed(2)},
+  "theme": "${activeComment.category}",
+  "likes": ${activeComment.likes},
+  "status": "${activeComment.status}",
+  "action": "${activeComment.suggestedAction}"
+}`}
+                    </pre>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {chapterId === "triage" && (
+          <div className="flex h-full flex-col justify-center p-6 sm:p-10 lg:p-12">
+            <div className="pointer-events-auto max-w-4xl">
+              <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                    {chapter.kicker}
+                  </p>
+                  <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+                    {chapter.headlinePrimary}{" "}
+                    <span className="text-slate-400">
+                      {chapter.headlineSecondary}
+                    </span>
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-sm">
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "Needs reply", label: "Needs reply" },
+                      { id: "Resolved", label: "Resolved" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTriageFilter(f.id)}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                        triageFilter === f.id
+                          ? "bg-[#7C5CFC] text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-[22px] border border-slate-200/90 bg-white/95 shadow-[0_20px_48px_-24px_rgba(15,23,42,0.18)]">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/70 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-2.5">Author</th>
+                        <th className="px-4 py-2.5">Comment</th>
+                        <th className="hidden px-4 py-2.5 sm:table-cell">Theme</th>
+                        <th className="px-4 py-2.5">Tone</th>
+                        <th className="px-4 py-2.5 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredTriage.map((item) => {
+                        const isSelected = activeTriageComment?.id === item.id;
+                        return (
+                          <tr
+                            key={item.id}
+                            onClick={() => setSelectedTriageId(item.id)}
+                            className={`cursor-pointer transition ${
+                              isSelected
+                                ? "bg-[#F5F3FF]/90"
+                                : "hover:bg-slate-50/80"
+                            }`}
+                          >
+                            <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                              {item.handle}
+                            </td>
+                            <td className="max-w-[280px] truncate px-4 py-3 text-slate-600">
+                              {item.text}
+                            </td>
+                            <td className="hidden px-4 py-3 text-xs font-medium text-slate-700 sm:table-cell whitespace-nowrap">
+                              {item.category}
+                            </td>
+                            <td
+                              className="px-4 py-3 font-mono text-xs font-semibold tabular-nums whitespace-nowrap"
+                              style={{ color: item.sentimentTone }}
+                            >
+                              {item.sentiment} · {Math.round(item.confidence * 100)}%
+                            </td>
+                            <td className="px-4 py-3 text-right text-xs font-semibold whitespace-nowrap">
+                              <span
+                                className={
+                                  item.status === "Needs reply"
+                                    ? "text-amber-700"
+                                    : "text-emerald-700"
+                                }
+                              >
+                                {item.status}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {activeTriageComment && (
+                  <div className="flex flex-col justify-between gap-2 border-t border-slate-100 bg-slate-50/75 px-4 py-3 sm:flex-row sm:items-center">
+                    <p className="min-w-0 truncate text-xs text-slate-600">
+                      <span className="font-semibold text-slate-900">
+                        Suggested reply:
+                      </span>{" "}
+                      “{activeTriageComment.draftReply}”
+                    </p>
+                    <Link
+                      href="/auth"
+                      className="text-xs font-semibold text-[#7C5CFC] hover:text-[#6A48F5] whitespace-nowrap shrink-0"
+                    >
+                      Open inbox →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {chapterId === "workflow" && (
+          <div className="relative h-full w-full p-6 sm:p-10 lg:p-12">
+            <div className="relative z-10 max-w-sm">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                {chapter.kicker}
+              </p>
+              <h2 className="mt-2 text-3xl font-semibold leading-[1.08] tracking-tight text-slate-900 sm:text-4xl">
+                {chapter.headlinePrimary}{" "}
+                <span className="block text-slate-400">
+                  {chapter.headlineSecondary}
+                </span>
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                {chapter.description}
+              </p>
+            </div>
+
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 hidden h-full w-full md:block"
+              aria-hidden="true"
+            >
+              {workflowPaths.map((p) => (
+                <g key={p.id}>
+                  <path
+                    d={p.d}
+                    fill="none"
+                    stroke="#CBD5E1"
+                    strokeWidth="0.35"
+                    strokeDasharray="1.1 0.9"
+                  />
+                  <path
+                    d={p.d}
+                    fill="none"
+                    stroke={p.accent}
+                    strokeWidth="0.38"
+                    strokeOpacity="0.65"
+                  />
+                  <circle cx={p.sx} cy={p.sy} r="0.65" fill={p.accent} />
+                  <circle cx={p.tx} cy={p.ty} r="0.65" fill={p.accent} />
+                </g>
+              ))}
+            </svg>
+
+            <div className="hidden md:block">
+              {WORKFLOW_NODES.map((node) => {
+                const Icon = NODE_ICONS[node.id] ?? Sparkles;
+                return (
+                  <div
+                    key={node.id}
+                    className="pointer-events-auto absolute flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 shadow-[0_14px_34px_-18px_rgba(15,23,42,0.2)] transition hover:-translate-y-0.5 hover:border-[#7C5CFC]/40"
+                    style={{ left: `${node.leftPct}%`, top: `${node.topPct}%` }}
+                  >
+                    <div
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: node.softBg, color: node.accent }}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="leading-tight">
+                      <p className="text-xs font-semibold text-slate-900 whitespace-nowrap">
+                        {node.label}
+                      </p>
+                      <p className="text-[11px] text-slate-500 whitespace-nowrap">
+                        {node.meta}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pointer-events-auto mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 md:hidden">
+              {WORKFLOW_NODES.map((node) => {
+                const Icon = NODE_ICONS[node.id] ?? Sparkles;
+                return (
+                  <div
+                    key={node.id}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm"
+                  >
+                    <div
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: node.softBg, color: node.accent }}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">
+                        {node.label}
+                      </p>
+                      <p className="text-[10px] text-slate-500">{node.meta}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200/80 bg-[#F6F7FB]/95 px-4 py-2.5 sm:px-6">
+        <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SHOWCASE_CHAPTERS.map((item, idx) => {
+            const isActive = idx === chapterIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectChapter(idx, true)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                }`}
+              >
+                <span
+                  className={`font-mono text-[10px] tabular-nums ${
+                    isActive ? "text-violet-300" : "text-slate-400"
+                  }`}
+                >
+                  {item.index}
+                </span>
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAutoPlay((v) => !v)}
+            aria-label={autoPlay ? "Pause tour" : "Play tour"}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+          >
+            {autoPlay ? (
+              <Pause className="h-3.5 w-3.5" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => stepChapter(-1)}
+            aria-label="Previous chapter"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => stepChapter(1)}
+            aria-label="Next chapter"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

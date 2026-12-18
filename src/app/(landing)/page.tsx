@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { BRAND } from "@/lib/brand";
 import {
   Activity,
-  ArrowRight,
   Gauge,
   Layers,
   MessageSquareText,
@@ -66,51 +65,14 @@ const STEPS = [
 export default function Home() {
   return (
     <div className="min-h-screen bg-[#F6F7FB] text-slate-900">
-      {/* Hero + Interactive 3D Showcase */}
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
-        <div className="grid items-end gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
-              For YouTube creators
-            </p>
-            <h1 className="mt-3 text-4xl font-semibold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl">
-              {BRAND.tagline}
-            </h1>
-          </div>
-          <div className="lg:col-span-5">
-            <p className="text-base leading-relaxed text-slate-600">
-              {BRAND.description}
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button
-                asChild
-                size="lg"
-                className="h-11 rounded-full bg-[#7C5CFC] px-6 text-sm font-semibold text-white hover:bg-[#6A48F5] whitespace-nowrap shrink-0"
-              >
-                <Link href="/auth" className="inline-flex items-center gap-2">
-                  Get started free
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="h-11 rounded-full border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap shrink-0"
-              >
-                <a href="#features">See features</a>
-              </Button>
-              <span className="text-xs text-slate-500">
-                Sign in with Google · not affiliated with YouTube
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3D Interactive Product Architecture Showcase */}
-        <div id="showcase" className="mt-8 scroll-mt-20">
+      {/* Full-Stage Interactive 3D Showcase Hero */}
+      <section className="mx-auto max-w-[1320px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7">
+        <div id="showcase" className="scroll-mt-20">
           <ShowcaseViewport />
         </div>
+        <p className="mt-3 text-center text-xs text-slate-500">
+          Sign in with Google · interactive preview uses illustrative comments · not affiliated with YouTube
+        </p>
       </section>
 
       {/* Features */}
