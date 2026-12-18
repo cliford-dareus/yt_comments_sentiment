@@ -68,20 +68,21 @@ export function createCommentTapeTexture(maxAniso: number): THREE.CanvasTexture 
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    ctx.fillStyle = "#FFFFFF";
+    // Crisp warm archival white ticket tape pops dramatically against obsidian studio stage
+    ctx.fillStyle = "#FAFBFD";
     ctx.fillRect(0, 0, width, height);
 
-    const edgeGradL = ctx.createLinearGradient(0, 0, 34, 0);
-    edgeGradL.addColorStop(0, "rgba(15, 23, 42, 0.08)");
-    edgeGradL.addColorStop(1, "rgba(15, 23, 42, 0)");
+    const edgeGradL = ctx.createLinearGradient(0, 0, 38, 0);
+    edgeGradL.addColorStop(0, "rgba(9, 10, 15, 0.14)");
+    edgeGradL.addColorStop(1, "rgba(9, 10, 15, 0)");
     ctx.fillStyle = edgeGradL;
-    ctx.fillRect(0, 0, 34, height);
+    ctx.fillRect(0, 0, 38, height);
 
-    const edgeGradR = ctx.createLinearGradient(width - 34, 0, width, 0);
-    edgeGradR.addColorStop(0, "rgba(15, 23, 42, 0)");
-    edgeGradR.addColorStop(1, "rgba(15, 23, 42, 0.08)");
+    const edgeGradR = ctx.createLinearGradient(width - 38, 0, width, 0);
+    edgeGradR.addColorStop(0, "rgba(9, 10, 15, 0)");
+    edgeGradR.addColorStop(1, "rgba(9, 10, 15, 0.14)");
     ctx.fillStyle = edgeGradR;
-    ctx.fillRect(width - 34, 0, 34, height);
+    ctx.fillRect(width - 38, 0, 38, height);
 
     const count = SHOWCASE_COMMENTS.length;
     const cardH = height / count;
@@ -101,12 +102,12 @@ export function createCommentTapeTexture(maxAniso: number): THREE.CanvasTexture 
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = "#E2E8F0";
+      ctx.fillStyle = "#CBD5E1";
       ctx.fillRect(10, top + 20, 12, 4);
       ctx.fillRect(width - 22, top + 20, 12, 4);
 
       ctx.fillStyle = c.sentimentTone;
-      drawRoundedRect(ctx, 26, top + 34, 8, cardH - 68, 4);
+      drawRoundedRect(ctx, 26, top + 34, 9, cardH - 68, 4.5);
       ctx.fill();
 
       const avX = padX + 34;
@@ -124,7 +125,7 @@ export function createCommentTapeTexture(maxAniso: number): THREE.CanvasTexture 
 
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = "#0F172A";
+      ctx.fillStyle = "#0A0B0F";
       ctx.font = "700 30px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.fillText(c.handle, avX + 48, top + 66);
 
@@ -138,23 +139,23 @@ export function createCommentTapeTexture(maxAniso: number): THREE.CanvasTexture 
       const label = `${c.category.toUpperCase()}  ${Math.round(c.confidence * 100)}%`;
       ctx.fillText(label, width - padX, top + 68);
 
-      ctx.fillStyle = "#94A3B8";
+      ctx.fillStyle = "#64748B";
       ctx.font = "500 19px 'JetBrains Mono', monospace";
       ctx.fillText(c.sentiment.toUpperCase(), width - padX, top + 96);
 
       ctx.textAlign = "left";
-      ctx.fillStyle = "#1E293B";
+      ctx.fillStyle = "#181C26";
       ctx.font = "500 32px 'Plus Jakarta Sans', system-ui, sans-serif";
       wrapText(ctx, c.text, padX, top + 162, width - padX * 2, 42, 2);
 
       const barY = top + cardH - 58;
-      ctx.fillStyle = "#475569";
+      ctx.fillStyle = "#334155";
       ctx.font = "600 22px 'JetBrains Mono', monospace";
       ctx.fillText(`▲ ${c.likes} likes`, padX, barY + 12);
 
       const trackX = padX + 195;
       const trackW = width - padX - trackX - 180;
-      ctx.fillStyle = "#EEF2F6";
+      ctx.fillStyle = "#E2E8F0";
       drawRoundedRect(ctx, trackX, barY - 2, trackW, 12, 6);
       ctx.fill();
 
@@ -167,7 +168,7 @@ export function createCommentTapeTexture(maxAniso: number): THREE.CanvasTexture 
         const seed = Math.sin((i + 1) * 12.7 + b * 1.9) * 0.5 + 0.5;
         const bw = b % 3 === 0 ? 4 : 2;
         const bh = 8 + Math.round(seed * 16);
-        ctx.fillStyle = b % 5 === 0 ? c.sentimentTone : "#94A3B8";
+        ctx.fillStyle = b % 5 === 0 ? c.sentimentTone : "#64748B";
         ctx.fillRect(waveStart + b * 7, barY + 12 - bh, bw, bh);
       }
     }
@@ -204,11 +205,11 @@ export function createBrushedRollerTexture(
     ctx.fillRect(0, 0, width, height);
 
     for (let y = 0; y < height; y += 2) {
-      const alpha = 0.03 + ((Math.sin(y * 0.9) + 1) * 0.5) * 0.05;
+      const alpha = 0.04 + ((Math.sin(y * 0.9) + 1) * 0.5) * 0.06;
       ctx.fillStyle =
         y % 4 === 0
           ? `rgba(255,255,255,${alpha.toFixed(3)})`
-          : `rgba(15,23,42,${(alpha * 0.8).toFixed(3)})`;
+          : `rgba(9,10,15,${(alpha * 0.9).toFixed(3)})`;
       ctx.fillRect(0, y, width, 1);
     }
   }
@@ -230,10 +231,11 @@ export function createStudioBackdropGrid(maxAniso: number): THREE.CanvasTexture 
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    ctx.fillStyle = "#F3F5FB";
+    // Deep refined obsidian studio canvas matching landing page seamlessly
+    ctx.fillStyle = "#0D0F16";
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = "rgba(124, 92, 252, 0.065)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.042)";
     ctx.lineWidth = 1;
     const step = 64;
     for (let p = 0; p <= size; p += step) {
@@ -246,6 +248,14 @@ export function createStudioBackdropGrid(maxAniso: number): THREE.CanvasTexture 
       ctx.moveTo(0, p);
       ctx.lineTo(size, p);
       ctx.stroke();
+    }
+
+    // Subtle precision crosshair dots at grid intersections
+    ctx.fillStyle = "rgba(255, 82, 51, 0.22)";
+    for (let x = 0; x <= size; x += step * 2) {
+      for (let y = 0; y <= size; y += step * 2) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
     }
   }
 
@@ -275,9 +285,9 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
       size / 2,
       size * 0.48
     );
-    grad.addColorStop(0, "rgba(15, 23, 42, 0.24)");
-    grad.addColorStop(0.55, "rgba(15, 23, 42, 0.08)");
-    grad.addColorStop(1, "rgba(15, 23, 42, 0.0)");
+    grad.addColorStop(0, "rgba(0, 0, 0, 0.62)");
+    grad.addColorStop(0.55, "rgba(0, 0, 0, 0.24)");
+    grad.addColorStop(1, "rgba(0, 0, 0, 0.0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }

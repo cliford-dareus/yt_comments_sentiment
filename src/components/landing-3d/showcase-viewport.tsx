@@ -98,7 +98,9 @@ export function ShowcaseViewport() {
   }, [triageFilter]);
 
   const selectChapter = useCallback((index: number, pauseAuto = true) => {
-    const safeIdx = ((index % SHOWCASE_CHAPTERS.length) + SHOWCASE_CHAPTERS.length) % SHOWCASE_CHAPTERS.length;
+    const safeIdx =
+      ((index % SHOWCASE_CHAPTERS.length) + SHOWCASE_CHAPTERS.length) %
+      SHOWCASE_CHAPTERS.length;
     setChapterIndex(safeIdx);
     rigRef.current?.setChapter(SHOWCASE_CHAPTERS[safeIdx].id);
     if (pauseAuto) setAutoPlay(false);
@@ -106,7 +108,9 @@ export function ShowcaseViewport() {
 
   const stepChapter = useCallback((delta: number) => {
     setChapterIndex((prev) => {
-      const next = ((prev + delta) % SHOWCASE_CHAPTERS.length + SHOWCASE_CHAPTERS.length) % SHOWCASE_CHAPTERS.length;
+      const next =
+        ((prev + delta) % SHOWCASE_CHAPTERS.length + SHOWCASE_CHAPTERS.length) %
+        SHOWCASE_CHAPTERS.length;
       rigRef.current?.setChapter(SHOWCASE_CHAPTERS[next].id);
       return next;
     });
@@ -158,11 +162,13 @@ export function ShowcaseViewport() {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+    );
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = !isSoftwareGl;
     if (!isSoftwareGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -176,7 +182,7 @@ export function ShowcaseViewport() {
     container.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#F3F5FB");
+    scene.background = new THREE.Color("#0D0F16");
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
     camera.position.set(0, 0.04, width < 640 ? 11.2 : 8.55);
@@ -188,10 +194,11 @@ export function ShowcaseViewport() {
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    const hemiLight = new THREE.HemisphereLight("#FFFFFF", "#DCE2F2", 1.1);
+    // Precision dark-studio lighting rig: crisp cool key + vermilion rim + soft sky bounce
+    const hemiLight = new THREE.HemisphereLight("#E2E8F0", "#181C28", 0.95);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight("#FFFDF9", 1.65);
+    const keyLight = new THREE.DirectionalLight("#FFF8F2", 1.85);
     keyLight.position.set(4.5, 6.2, 6.4);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -202,12 +209,12 @@ export function ShowcaseViewport() {
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight("#8B5CF6", 0.72);
-    rimLight.position.set(-5.0, 2.5, -3.5);
+    const rimLight = new THREE.DirectionalLight("#FF684A", 0.95);
+    rimLight.position.set(-4.8, 2.2, -3.2);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight("#E0E7FF", 0.65);
-    fillLight.position.set(-4.2, -1.0, 5.2);
+    const fillLight = new THREE.DirectionalLight("#93C5FD", 0.58);
+    fillLight.position.set(-4.0, -1.2, 5.2);
     scene.add(fillLight);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -413,7 +420,15 @@ export function ShowcaseViewport() {
           ? `M ${startX.toFixed(2)} ${startY.toFixed(2)} C ${startX.toFixed(2)} ${(startY + 9).toFixed(2)}, ${targetX.toFixed(2)} ${(targetY - 9).toFixed(2)}, ${targetX.toFixed(2)} ${targetY.toFixed(2)}`
           : `M ${startX.toFixed(2)} ${startY.toFixed(2)} C ${midX.toFixed(2)} ${startY.toFixed(2)}, ${midX.toFixed(2)} ${targetY.toFixed(2)}, ${targetX.toFixed(2)} ${targetY.toFixed(2)}`;
 
-      return { id: node.id, accent: node.accent, d, sx: startX, sy: startY, tx: targetX, ty: targetY };
+      return {
+        id: node.id,
+        accent: node.accent,
+        d,
+        sx: startX,
+        sy: startY,
+        tx: targetX,
+        ty: targetY,
+      };
     });
   }, [hubAnchors]);
 
@@ -426,8 +441,14 @@ export function ShowcaseViewport() {
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label="Comment.ai interactive 3D product showcase"
-      className="relative w-full h-[610px] sm:h-[650px] lg:h-[690px] overflow-hidden rounded-[28px] border border-slate-200/90 bg-[#F3F5FB] shadow-[0_24px_65px_-28px_rgba(15,23,42,0.18)] outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFC]/50"
+      className="relative h-[610px] w-full overflow-hidden rounded-[28px] border border-white/10 bg-[#0D0F16] shadow-[0_32px_90px_-32px_rgba(0,0,0,0.85)] outline-none focus-visible:ring-2 focus-visible:ring-[#FF5233]/60 sm:h-[650px] lg:h-[700px]"
     >
+      {/* Top precision hairline accent */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[1px] bg-gradient-to-r from-transparent via-[#FF5233]/70 to-transparent"
+        aria-hidden="true"
+      />
+
       <div
         ref={canvasMountRef}
         className="absolute inset-0 z-0"
@@ -435,12 +456,12 @@ export function ShowcaseViewport() {
       />
 
       {webglUnavailable && (
-        <div className="absolute inset-0 z-0 flex items-center justify-end bg-gradient-to-br from-[#F6F7FB] via-[#F1EFFC] to-[#ECEEF8] pr-10">
-          <div className="hidden w-[340px] space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-lg md:block">
+        <div className="absolute inset-0 z-0 flex items-center justify-end bg-gradient-to-br from-[#0A0B0F] via-[#12151E] to-[#1A1415] pr-10">
+          <div className="hidden w-[340px] space-y-3 rounded-2xl border border-white/10 bg-[#FAFBFD] p-5 shadow-2xl md:block">
             {SHOWCASE_COMMENTS.slice(0, 3).map((c) => (
               <div
                 key={c.id}
-                className="rounded-xl border border-slate-100 bg-slate-50/80 p-3"
+                className="rounded-xl border border-slate-200 bg-white p-3"
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-900">{c.handle}</span>
@@ -460,43 +481,45 @@ export function ShowcaseViewport() {
         </div>
       )}
 
+      {/* Right-edge vertical progress rail */}
       <div
         className="absolute right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-2 sm:flex"
         aria-label="Showcase progress"
       >
-        <div className="relative h-40 w-[3px] overflow-hidden rounded-full bg-slate-300/75">
+        <div className="relative h-40 w-[3px] overflow-hidden rounded-full bg-white/15">
           <div
-            className="absolute left-0 top-0 w-full rounded-full bg-[#7C5CFC] transition-all duration-500 ease-out"
+            className="absolute left-0 top-0 w-full rounded-full bg-[#FF5233] transition-all duration-500 ease-out"
             style={{ height: `${progressPct}%` }}
           />
         </div>
-        <span className="font-mono text-[10px] font-semibold tabular-nums text-slate-500">
+        <span className="font-mono text-[10px] font-semibold tabular-nums text-slate-400">
           {chapter.index}
         </span>
       </div>
 
+      {/* Chapter DOM overlays (solid high-contrast dark panels, zero backdrop-blur) */}
       <div className="pointer-events-none relative z-20 h-full w-full pb-16">
         {chapterId === "overview" && (
           <div className="flex h-full flex-col justify-between p-6 sm:p-10 lg:p-12">
             <div className="grid h-full grid-cols-1 items-center lg:grid-cols-12">
               <div className="pointer-events-auto max-w-lg lg:col-span-6">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                   {chapter.kicker}
                 </p>
-                <h1 className="mt-3 text-4xl font-semibold leading-[1.06] tracking-tight text-slate-900 sm:text-5xl lg:text-[56px]">
+                <h1 className="mt-3 text-4xl font-semibold leading-[1.04] tracking-tight text-white sm:text-5xl lg:text-[58px]">
                   {chapter.headlinePrimary}
-                  <span className="block text-slate-400">
+                  <span className="block text-slate-500">
                     {chapter.headlineSecondary}
                   </span>
                 </h1>
-                <p className="mt-4 max-w-md text-sm leading-relaxed text-slate-600 sm:text-base">
+                <p className="mt-4 max-w-md text-sm leading-relaxed text-slate-400 sm:text-base">
                   {chapter.description}
                 </p>
-                <div className="mt-6 flex flex-wrap items-center gap-3">
+                <div className="mt-7 flex flex-wrap items-center gap-3">
                   <Button
                     asChild
                     size="lg"
-                    className="h-11 rounded-full bg-[#7C5CFC] px-6 text-sm font-semibold text-white shadow-sm hover:bg-[#6A48F5] whitespace-nowrap shrink-0"
+                    className="h-11 rounded-full bg-[#FF5233] px-6 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_rgba(255,82,51,0.7)] hover:bg-[#E84122] whitespace-nowrap shrink-0"
                   >
                     <Link href="/auth" className="inline-flex items-center gap-2">
                       Get started free
@@ -507,62 +530,62 @@ export function ShowcaseViewport() {
                     asChild
                     size="lg"
                     variant="outline"
-                    className="h-11 rounded-full border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0"
+                    className="h-11 rounded-full border-white/15 bg-white/[0.04] px-6 text-sm font-semibold text-slate-100 hover:border-white/30 hover:bg-white/[0.08] hover:text-white whitespace-nowrap shrink-0"
                   >
-                    <a href="#features">See features</a>
+                    <a href="#features">See capabilities</a>
                   </Button>
                 </div>
               </div>
 
               <div className="relative hidden h-full lg:col-span-6 lg:block">
-                <div className="absolute right-[10%] top-[18%] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-sm">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                <div className="absolute right-[9%] top-[18%] rounded-xl border border-white/12 bg-[#12151E]/95 px-3.5 py-2 shadow-xl">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF5233]">
                     Upper feed
                   </p>
-                  <p className="text-xs font-medium text-slate-800">
+                  <p className="text-xs font-medium text-slate-100">
                     YouTube comments
                   </p>
                 </div>
-                <div className="absolute right-[6%] bottom-[22%] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 shadow-sm">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-600">
+                <div className="absolute right-[5%] bottom-[21%] rounded-xl border border-white/12 bg-[#12151E]/95 px-3.5 py-2 shadow-xl">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#18C98F]">
                     Active thread
                   </p>
-                  <p className="text-xs font-medium text-slate-800">
+                  <p className="text-xs font-medium text-slate-100">
                     {activeComment.handle} · {activeComment.sentiment}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto flex flex-wrap items-end justify-between gap-6 border-t border-slate-200/80 pt-5 max-w-xl">
+            <div className="pointer-events-auto flex max-w-xl flex-wrap items-end justify-between gap-6 border-t border-white/10 pt-5">
               <div>
                 <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
                   Sample scan
                 </p>
-                <p className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums text-white">
                   1,248{" "}
-                  <span className="text-sm font-medium text-slate-500">
+                  <span className="text-sm font-medium text-slate-400">
                     comments
                   </span>
                 </p>
               </div>
 
               <div className="min-w-[220px] flex-1">
-                <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-                  <span className="font-mono tabular-nums text-emerald-700">
+                <div className="flex items-center justify-between text-[11px] font-medium">
+                  <span className="font-mono tabular-nums text-[#18C98F]">
                     68% Positive
                   </span>
-                  <span className="font-mono tabular-nums text-sky-700">
+                  <span className="font-mono tabular-nums text-[#38BDF8]">
                     21% Questions
                   </span>
-                  <span className="font-mono tabular-nums text-amber-700">
+                  <span className="font-mono tabular-nums text-[#FF5233]">
                     11% Critical
                   </span>
                 </div>
-                <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
-                  <div className="h-full bg-emerald-500" style={{ width: "68%" }} />
-                  <div className="h-full bg-sky-400" style={{ width: "21%" }} />
-                  <div className="h-full bg-amber-400" style={{ width: "11%" }} />
+                <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full bg-[#18C98F]" style={{ width: "68%" }} />
+                  <div className="h-full bg-[#38BDF8]" style={{ width: "21%" }} />
+                  <div className="h-full bg-[#FF5233]" style={{ width: "11%" }} />
                 </div>
               </div>
             </div>
@@ -572,19 +595,19 @@ export function ShowcaseViewport() {
         {chapterId === "sweep" && (
           <div className="flex h-full flex-col justify-between p-6 sm:p-10 lg:p-12">
             <div className="max-w-sm">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                 {chapter.kicker}
               </p>
-              <h2 className="mt-2.5 text-4xl font-semibold leading-[1.06] tracking-tight text-slate-900 sm:text-5xl lg:text-[58px]">
+              <h2 className="mt-2.5 text-4xl font-semibold leading-[1.04] tracking-tight text-white sm:text-5xl lg:text-[60px]">
                 {chapter.headlinePrimary}
               </h2>
             </div>
 
             <div className="ml-auto max-w-md text-right">
-              <h2 className="text-4xl font-semibold leading-[1.06] tracking-tight text-[#7C5CFC] sm:text-5xl lg:text-[58px]">
+              <h2 className="text-4xl font-semibold leading-[1.04] tracking-tight text-[#FF5233] sm:text-5xl lg:text-[60px]">
                 {chapter.headlineSecondary}
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
                 {chapter.description}
               </p>
             </div>
@@ -595,12 +618,12 @@ export function ShowcaseViewport() {
           <div className="grid h-full grid-cols-1 items-center gap-6 p-6 sm:p-10 lg:grid-cols-12 lg:p-12">
             <div className="hidden lg:col-span-5 lg:flex lg:h-full lg:flex-col lg:justify-between">
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                   Optical parser
                 </p>
-                <p className="mt-1 text-xs font-medium text-slate-600">
+                <p className="mt-1 text-xs font-medium text-slate-300">
                   Live feed scanning thread{" "}
-                  <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  <span className="font-mono font-semibold tabular-nums text-white">
                     {activeComment.handle}
                   </span>
                 </p>
@@ -613,20 +636,20 @@ export function ShowcaseViewport() {
 
             <div className="pointer-events-auto lg:col-span-7">
               <div className="mb-4">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                   {chapter.kicker}
                 </p>
-                <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+                <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
                   {chapter.headlinePrimary}{" "}
-                  <span className="text-slate-400">
+                  <span className="text-slate-500">
                     {chapter.headlineSecondary}
                   </span>
                 </h2>
               </div>
 
-              <div className="overflow-hidden rounded-[22px] border border-slate-200/90 bg-white/95 shadow-[0_20px_48px_-24px_rgba(15,23,42,0.2)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-                  <div className="flex items-center gap-1 rounded-full bg-slate-100 p-1">
+              <div className="overflow-hidden rounded-[22px] border border-white/12 bg-[#12151E]/95 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-5 py-3">
+                  <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
                     {(
                       [
                         { id: "structured", label: "Structured" },
@@ -640,15 +663,15 @@ export function ShowcaseViewport() {
                         onClick={() => setInspectorTab(t.id)}
                         className={`rounded-full px-3.5 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                           inspectorTab === t.id
-                            ? "bg-white text-slate-900 shadow-sm"
-                            : "text-slate-500 hover:text-slate-800"
+                            ? "bg-[#FF5233] text-white"
+                            : "text-slate-400 hover:text-white"
                         }`}
                       >
                         {t.label}
                       </button>
                     ))}
                   </div>
-                  <span className="font-mono text-[11px] font-medium tabular-nums text-slate-500">
+                  <span className="font-mono text-[11px] font-medium tabular-nums text-slate-400">
                     {activeComment.handle} · {activeComment.timestamp}
                   </span>
                 </div>
@@ -667,18 +690,18 @@ export function ShowcaseViewport() {
                           {activeComment.initials}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium leading-relaxed text-slate-800">
+                          <p className="text-sm font-medium leading-relaxed text-slate-100">
                             “{activeComment.text}”
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-slate-400">
                             {activeComment.summary}
                           </p>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+                      <div className="grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-4 sm:grid-cols-3">
                         <div>
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                             Sentiment
                           </p>
                           <p
@@ -689,31 +712,31 @@ export function ShowcaseViewport() {
                           </p>
                         </div>
                         <div>
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                             Confidence
                           </p>
-                          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900">
+                          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-white">
                             {Math.round(activeComment.confidence * 100)}%
                           </p>
                         </div>
                         <div className="col-span-2 sm:col-span-1">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                             Theme
                           </p>
-                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                          <p className="mt-1 text-sm font-semibold text-white">
                             {activeComment.category}
                           </p>
                         </div>
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
                           <span>Signal confidence</span>
-                          <span className="font-mono tabular-nums font-semibold text-slate-700">
+                          <span className="font-mono font-semibold tabular-nums text-slate-200">
                             {activeComment.likes} likes · {activeComment.suggestedAction}
                           </span>
                         </div>
-                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{
@@ -729,24 +752,24 @@ export function ShowcaseViewport() {
                   {inspectorTab === "brief" && (
                     <div className="space-y-4">
                       <div>
-                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF5233]">
                           Recommended action
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-slate-900">
+                        <p className="mt-1 text-sm font-semibold text-white">
                           {activeComment.suggestedAction}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-violet-100 bg-[#F5F3FF] p-4">
-                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7C5CFC]">
+                      <div className="rounded-xl border border-[#FF5233]/25 bg-[#FF5233]/[0.08] p-4">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF8A70]">
                           On-brand reply draft
                         </p>
-                        <p className="mt-2 text-sm leading-relaxed text-slate-800">
+                        <p className="mt-2 text-sm leading-relaxed text-slate-100">
                           {activeComment.draftReply}
                         </p>
                       </div>
-                      <div className="flex items-center justify-between text-xs text-slate-500">
+                      <div className="flex items-center justify-between text-xs text-slate-400">
                         <span>Grounded in video: {activeComment.videoTitle}</span>
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-semibold text-slate-200">
                           {activeComment.status}
                         </span>
                       </div>
@@ -754,7 +777,7 @@ export function ShowcaseViewport() {
                   )}
 
                   {inspectorTab === "json" && (
-                    <pre className="overflow-x-auto rounded-xl bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200">
+                    <pre className="overflow-x-auto rounded-xl border border-white/[0.06] bg-[#08090D] p-4 font-mono text-xs leading-relaxed text-slate-200">
 {`{
   "author": "${activeComment.handle}",
   "sentiment": "${activeComment.sentiment.toLowerCase()}",
@@ -777,18 +800,18 @@ export function ShowcaseViewport() {
             <div className="pointer-events-auto max-w-4xl">
               <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div>
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                     {chapter.kicker}
                   </p>
-                  <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+                  <h2 className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
                     {chapter.headlinePrimary}{" "}
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {chapter.headlineSecondary}
                     </span>
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 p-1 shadow-sm">
+                <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#12151E]/95 p-1">
                   {(
                     [
                       { id: "all", label: "All" },
@@ -802,8 +825,8 @@ export function ShowcaseViewport() {
                       onClick={() => setTriageFilter(f.id)}
                       className={`rounded-full px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                         triageFilter === f.id
-                          ? "bg-[#7C5CFC] text-white"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-[#FF5233] text-white"
+                          : "text-slate-400 hover:text-white"
                       }`}
                     >
                       {f.label}
@@ -812,11 +835,11 @@ export function ShowcaseViewport() {
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[22px] border border-slate-200/90 bg-white/95 shadow-[0_20px_48px_-24px_rgba(15,23,42,0.18)]">
+              <div className="overflow-hidden rounded-[22px] border border-white/12 bg-[#12151E]/95 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50/70 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                      <tr className="border-b border-white/[0.08] bg-white/[0.03] font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                         <th className="px-4 py-2.5">Author</th>
                         <th className="px-4 py-2.5">Comment</th>
                         <th className="hidden px-4 py-2.5 sm:table-cell">Theme</th>
@@ -824,7 +847,7 @@ export function ShowcaseViewport() {
                         <th className="px-4 py-2.5 text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-white/[0.06]">
                       {filteredTriage.map((item) => {
                         const isSelected = activeTriageComment?.id === item.id;
                         return (
@@ -833,31 +856,31 @@ export function ShowcaseViewport() {
                             onClick={() => setSelectedTriageId(item.id)}
                             className={`cursor-pointer transition ${
                               isSelected
-                                ? "bg-[#F5F3FF]/90"
-                                : "hover:bg-slate-50/80"
+                                ? "bg-[#FF5233]/[0.11]"
+                                : "hover:bg-white/[0.03]"
                             }`}
                           >
-                            <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                            <td className="whitespace-nowrap px-4 py-3 font-medium text-white">
                               {item.handle}
                             </td>
-                            <td className="max-w-[280px] truncate px-4 py-3 text-slate-600">
+                            <td className="max-w-[280px] truncate px-4 py-3 text-slate-300">
                               {item.text}
                             </td>
-                            <td className="hidden px-4 py-3 text-xs font-medium text-slate-700 sm:table-cell whitespace-nowrap">
+                            <td className="hidden whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-400 sm:table-cell">
                               {item.category}
                             </td>
                             <td
-                              className="px-4 py-3 font-mono text-xs font-semibold tabular-nums whitespace-nowrap"
+                              className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold tabular-nums"
                               style={{ color: item.sentimentTone }}
                             >
                               {item.sentiment} · {Math.round(item.confidence * 100)}%
                             </td>
-                            <td className="px-4 py-3 text-right text-xs font-semibold whitespace-nowrap">
+                            <td className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold">
                               <span
                                 className={
                                   item.status === "Needs reply"
-                                    ? "text-amber-700"
-                                    : "text-emerald-700"
+                                    ? "text-[#FF8A70]"
+                                    : "text-[#18C98F]"
                                 }
                               >
                                 {item.status}
@@ -871,16 +894,16 @@ export function ShowcaseViewport() {
                 </div>
 
                 {activeTriageComment && (
-                  <div className="flex flex-col justify-between gap-2 border-t border-slate-100 bg-slate-50/75 px-4 py-3 sm:flex-row sm:items-center">
-                    <p className="min-w-0 truncate text-xs text-slate-600">
-                      <span className="font-semibold text-slate-900">
+                  <div className="flex flex-col justify-between gap-2 border-t border-white/[0.08] bg-white/[0.025] px-4 py-3 sm:flex-row sm:items-center">
+                    <p className="min-w-0 truncate text-xs text-slate-300">
+                      <span className="font-semibold text-white">
                         Suggested reply:
                       </span>{" "}
                       “{activeTriageComment.draftReply}”
                     </p>
                     <Link
                       href="/auth"
-                      className="text-xs font-semibold text-[#7C5CFC] hover:text-[#6A48F5] whitespace-nowrap shrink-0"
+                      className="shrink-0 whitespace-nowrap text-xs font-semibold text-[#FF5233] hover:text-[#FF785E]"
                     >
                       Open inbox →
                     </Link>
@@ -894,16 +917,16 @@ export function ShowcaseViewport() {
         {chapterId === "workflow" && (
           <div className="relative h-full w-full p-6 sm:p-10 lg:p-12">
             <div className="relative z-10 max-w-sm">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7C5CFC]">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF5233]">
                 {chapter.kicker}
               </p>
-              <h2 className="mt-2 text-3xl font-semibold leading-[1.08] tracking-tight text-slate-900 sm:text-4xl">
+              <h2 className="mt-2 text-3xl font-semibold leading-[1.08] tracking-tight text-white sm:text-4xl">
                 {chapter.headlinePrimary}{" "}
-                <span className="block text-slate-400">
+                <span className="block text-slate-500">
                   {chapter.headlineSecondary}
                 </span>
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+              <p className="mt-3 text-sm leading-relaxed text-slate-400">
                 {chapter.description}
               </p>
             </div>
@@ -919,8 +942,8 @@ export function ShowcaseViewport() {
                   <path
                     d={p.d}
                     fill="none"
-                    stroke="#CBD5E1"
-                    strokeWidth="0.35"
+                    stroke="rgba(255,255,255,0.16)"
+                    strokeWidth="0.34"
                     strokeDasharray="1.1 0.9"
                   />
                   <path
@@ -928,7 +951,7 @@ export function ShowcaseViewport() {
                     fill="none"
                     stroke={p.accent}
                     strokeWidth="0.38"
-                    strokeOpacity="0.65"
+                    strokeOpacity="0.82"
                   />
                   <circle cx={p.sx} cy={p.sy} r="0.65" fill={p.accent} />
                   <circle cx={p.tx} cy={p.ty} r="0.65" fill={p.accent} />
@@ -942,7 +965,7 @@ export function ShowcaseViewport() {
                 return (
                   <div
                     key={node.id}
-                    className="pointer-events-auto absolute flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 shadow-[0_14px_34px_-18px_rgba(15,23,42,0.2)] transition hover:-translate-y-0.5 hover:border-[#7C5CFC]/40"
+                    className="pointer-events-auto absolute flex items-center gap-3 rounded-2xl border border-white/12 bg-[#12151E]/95 px-3.5 py-2.5 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.85)] transition hover:-translate-y-0.5 hover:border-white/30"
                     style={{ left: `${node.leftPct}%`, top: `${node.topPct}%` }}
                   >
                     <div
@@ -952,10 +975,10 @@ export function ShowcaseViewport() {
                       <Icon className="h-4 w-4" />
                     </div>
                     <div className="leading-tight">
-                      <p className="text-xs font-semibold text-slate-900 whitespace-nowrap">
+                      <p className="whitespace-nowrap text-xs font-semibold text-white">
                         {node.label}
                       </p>
-                      <p className="text-[11px] text-slate-500 whitespace-nowrap">
+                      <p className="whitespace-nowrap text-[11px] text-slate-400">
                         {node.meta}
                       </p>
                     </div>
@@ -970,7 +993,7 @@ export function ShowcaseViewport() {
                 return (
                   <div
                     key={node.id}
-                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm"
+                    className="flex items-center gap-2.5 rounded-xl border border-white/12 bg-[#12151E]/95 px-3 py-2"
                   >
                     <div
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
@@ -979,10 +1002,10 @@ export function ShowcaseViewport() {
                       <Icon className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-slate-900">
+                      <p className="text-xs font-semibold text-white">
                         {node.label}
                       </p>
-                      <p className="text-[10px] text-slate-500">{node.meta}</p>
+                      <p className="text-[10px] text-slate-400">{node.meta}</p>
                     </div>
                   </div>
                 );
@@ -992,7 +1015,8 @@ export function ShowcaseViewport() {
         )}
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200/80 bg-[#F6F7FB]/95 px-4 py-2.5 sm:px-6">
+      {/* Bottom single-line chapter navigation bar */}
+      <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D13]/95 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {SHOWCASE_CHAPTERS.map((item, idx) => {
             const isActive = idx === chapterIndex;
@@ -1001,15 +1025,15 @@ export function ShowcaseViewport() {
                 key={item.id}
                 type="button"
                 onClick={() => selectChapter(idx, true)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                   isActive
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                    ? "bg-[#FF5233] text-white"
+                    : "text-slate-400 hover:bg-white/[0.07] hover:text-white"
                 }`}
               >
                 <span
                   className={`font-mono text-[10px] tabular-nums ${
-                    isActive ? "text-violet-300" : "text-slate-400"
+                    isActive ? "text-orange-100" : "text-slate-500"
                   }`}
                 >
                   {item.index}
@@ -1020,12 +1044,12 @@ export function ShowcaseViewport() {
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setAutoPlay((v) => !v)}
             aria-label={autoPlay ? "Pause tour" : "Play tour"}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-slate-300 transition hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
           >
             {autoPlay ? (
               <Pause className="h-3.5 w-3.5" />
@@ -1037,7 +1061,7 @@ export function ShowcaseViewport() {
             type="button"
             onClick={() => stepChapter(-1)}
             aria-label="Previous chapter"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-slate-300 transition hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -1045,7 +1069,7 @@ export function ShowcaseViewport() {
             type="button"
             onClick={() => stepChapter(1)}
             aria-label="Next chapter"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-slate-300 transition hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

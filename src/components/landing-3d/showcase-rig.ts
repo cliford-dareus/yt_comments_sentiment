@@ -32,9 +32,9 @@ function createGlowDiscTexture(): THREE.CanvasTexture {
       size / 2,
       size * 0.5
     );
-    grad.addColorStop(0, "rgba(124, 92, 252, 0.20)");
-    grad.addColorStop(0.45, "rgba(124, 92, 252, 0.07)");
-    grad.addColorStop(1, "rgba(124, 92, 252, 0.0)");
+    grad.addColorStop(0, "rgba(255, 82, 51, 0.24)");
+    grad.addColorStop(0.45, "rgba(255, 82, 51, 0.08)");
+    grad.addColorStop(1, "rgba(255, 82, 51, 0.0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -205,9 +205,9 @@ function buildScannerHousing(
   group.add(aperture);
 
   const scanMat = new THREE.MeshStandardMaterial({
-    color: "#A78BFA",
-    emissive: "#7C5CFC",
-    emissiveIntensity: 2.2,
+    color: "#FF8A70",
+    emissive: "#FF5233",
+    emissiveIntensity: 2.5,
     roughness: 0.2,
     metalness: 0.1,
   });
@@ -217,13 +217,13 @@ function buildScannerHousing(
   group.add(scanBeam);
 
   const glowMat = new THREE.MeshBasicMaterial({
-    color: "#7C5CFC",
+    color: "#FF5233",
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.32,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const glowGeo = new THREE.PlaneGeometry(RIBBON_WIDTH + 0.42, 0.24);
+  const glowGeo = new THREE.PlaneGeometry(RIBBON_WIDTH + 0.44, 0.26);
   const scanGlow = new THREE.Mesh(glowGeo, glowMat);
   scanGlow.position.set(0, 0.02, bodyD * 0.5 + 0.035);
   group.add(scanGlow);
@@ -276,8 +276,8 @@ export function createShowcaseRig(maxAniso: number): ShowcaseRig {
   const root = new THREE.Group();
 
   const tapeTex = createCommentTapeTexture(maxAniso);
-  const silverBrushTex = createBrushedRollerTexture("#CBD5E1", "#F1F5F9", maxAniso);
-  const violetBrushTex = createBrushedRollerTexture("#6D4AF6", "#A78BFA", maxAniso);
+  const silverBrushTex = createBrushedRollerTexture("#94A3B8", "#E2E8F0", maxAniso);
+  const accentBrushTex = createBrushedRollerTexture("#D13418", "#FF6E52", maxAniso);
   const backdropGridTex = createStudioBackdropGrid(maxAniso);
   const shadowTex = createSoftShadowTexture();
   const glowTex = createGlowDiscTexture();
@@ -286,100 +286,100 @@ export function createShowcaseRig(maxAniso: number): ShowcaseRig {
   const glowDiscMat = new THREE.MeshBasicMaterial({
     map: glowTex,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
     depthWrite: false,
   });
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.65,
     depthWrite: false,
   });
 
   const tapeMat = new THREE.MeshStandardMaterial({
     map: tapeTex,
-    roughness: 0.74,
+    roughness: 0.72,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
 
   const silverRollerMat = new THREE.MeshStandardMaterial({
     map: silverBrushTex,
-    roughness: 0.28,
-    metalness: 0.82,
-  });
-
-  const violetRollerMat = new THREE.MeshStandardMaterial({
-    map: violetBrushTex,
     roughness: 0.24,
-    metalness: 0.58,
-    emissive: "#4C1D95",
-    emissiveIntensity: 0.14,
-  });
-
-  const capMat = new THREE.MeshStandardMaterial({
-    color: "#E2E8F0",
-    roughness: 0.26,
     metalness: 0.88,
   });
 
+  const violetRollerMat = new THREE.MeshStandardMaterial({
+    map: accentBrushTex,
+    roughness: 0.22,
+    metalness: 0.62,
+    emissive: "#8F200E",
+    emissiveIntensity: 0.16,
+  });
+
+  const capMat = new THREE.MeshStandardMaterial({
+    color: "#CBD5E1",
+    roughness: 0.24,
+    metalness: 0.92,
+  });
+
   const rubberMat = new THREE.MeshStandardMaterial({
-    color: "#1E293B",
-    roughness: 0.86,
+    color: "#0F1117",
+    roughness: 0.88,
     metalness: 0.05,
   });
 
   const axleMat = new THREE.MeshStandardMaterial({
-    color: "#64748B",
-    roughness: 0.34,
-    metalness: 0.9,
+    color: "#94A3B8",
+    roughness: 0.3,
+    metalness: 0.92,
   });
 
   const chassisMat = new THREE.MeshStandardMaterial({
-    color: "#111827",
-    roughness: 0.36,
-    metalness: 0.72,
+    color: "#1B2030",
+    roughness: 0.34,
+    metalness: 0.78,
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
     color: "#CBD5E1",
-    roughness: 0.25,
-    metalness: 0.88,
+    roughness: 0.22,
+    metalness: 0.9,
   });
 
   const darkSlotMat = new THREE.MeshStandardMaterial({
-    color: "#090D16",
-    roughness: 0.78,
+    color: "#07080C",
+    roughness: 0.82,
     metalness: 0.2,
   });
 
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: "#FFFFFF",
-    roughness: 0.06,
+    roughness: 0.05,
     metalness: 0.0,
     transparent: true,
     opacity: 0.26,
-    reflectivity: 0.9,
+    reflectivity: 0.92,
   });
 
   const ledMats = [
     new THREE.MeshStandardMaterial({
-      color: "#10B981",
-      emissive: "#10B981",
-      emissiveIntensity: 1.4,
-      roughness: 0.25,
+      color: "#18C98F",
+      emissive: "#18C98F",
+      emissiveIntensity: 1.7,
+      roughness: 0.22,
     }),
     new THREE.MeshStandardMaterial({
-      color: "#7C5CFC",
-      emissive: "#7C5CFC",
-      emissiveIntensity: 1.5,
-      roughness: 0.25,
+      color: "#FF5233",
+      emissive: "#FF5233",
+      emissiveIntensity: 1.8,
+      roughness: 0.22,
     }),
     new THREE.MeshStandardMaterial({
-      color: "#94A3B8",
-      emissive: "#64748B",
-      emissiveIntensity: 0.5,
-      roughness: 0.3,
+      color: "#38BDF8",
+      emissive: "#38BDF8",
+      emissiveIntensity: 1.1,
+      roughness: 0.25,
     }),
   ];
 
@@ -898,7 +898,7 @@ export function createShowcaseRig(maxAniso: number): ShowcaseRig {
       });
       tapeTex.dispose();
       silverBrushTex.dispose();
-      violetBrushTex.dispose();
+      accentBrushTex.dispose();
       backdropGridTex.dispose();
       shadowTex.dispose();
       glowTex.dispose();
