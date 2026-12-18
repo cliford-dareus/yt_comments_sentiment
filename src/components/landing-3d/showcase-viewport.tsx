@@ -86,6 +86,7 @@ export function ShowcaseViewport() {
   const desiredTargetRef = useRef<[number, number, number]>(
     MODE_METADATA.core.target
   );
+  const isFirstModeEffectRef = useRef<boolean>(true);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const materialsRef = useRef<ShowcaseMaterialSet | null>(null);
 
@@ -94,6 +95,10 @@ export function ShowcaseViewport() {
     const preset = MODE_METADATA[mode];
     desiredCamPosRef.current = preset.cameraPos;
     desiredTargetRef.current = preset.target;
+    if (isFirstModeEffectRef.current) {
+      isFirstModeEffectRef.current = false;
+      return;
+    }
     cameraAnimatingRef.current = true;
   }, [mode]);
 
@@ -263,6 +268,10 @@ export function ShowcaseViewport() {
     const rig = buildSentimentShowcase(materials);
     scene.add(rig.root);
 
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -362,33 +371,54 @@ export function ShowcaseViewport() {
     let rafId = 0;
     let swTimerId: number | null = null;
     let disposed = false;
-    let lastTime = performance.now();
+    let lastTime: number | null = null;
     let elapsed = 0;
 
-    const scheduleNext = (drawDurationMs: number) => {
+    const afterDraw = (cb: () => void) => {
       if (disposed) return;
-      if (isSoftwareGl) {
-        const delay = Math.max(0, 100 - drawDurationMs);
-        swTimerId = window.setTimeout(() => {
-          if (!disposed) {
-            rafId = window.requestAnimationFrame(tick);
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (gl && typeof gl.fenceSync === "function") {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) {
+            if (sync) gl.deleteSync(sync);
+            return;
           }
-        }, delay);
+          const state = sync
+            ? gl.getSyncParameter(sync, gl.SYNC_STATUS)
+            : gl.SIGNALED;
+          if (state === gl.UNSIGNALED) {
+            swTimerId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            swTimerId = window.setTimeout(cb, 80);
+          }
+        };
+        swTimerId = window.setTimeout(poll, 5);
       } else {
-        rafId = window.requestAnimationFrame(tick);
+        swTimerId = window.setTimeout(cb, 80);
       }
     };
 
     const tick = (now: number) => {
       if (disposed) return;
-      const drawStart = performance.now();
-      const rawDelta = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
 
       if (contextLost || !isDocumentVisible || !isInViewport) {
-        scheduleNext(0);
+        lastTime = null;
+        swTimerId = window.setTimeout(() => {
+          if (!disposed) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        }, 150);
         return;
       }
+
+      const rawDelta =
+        lastTime === null
+          ? 0
+          : Math.max(0, Math.min((now - lastTime) / 1000, 0.08));
+      lastTime = now;
 
       const delta = prefersReducedMotion ? 0.008 : rawDelta;
       if (!prefersReducedMotion) {
@@ -454,8 +484,16 @@ export function ShowcaseViewport() {
       controls.update();
 
       renderer.render(scene, camera);
-      const drawElapsed = performance.now() - drawStart;
-      scheduleNext(drawElapsed);
+
+      if (isSoftwareGl) {
+        afterDraw(() => {
+          if (!disposed) {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        });
+      } else {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     rafId = window.requestAnimationFrame(tick);

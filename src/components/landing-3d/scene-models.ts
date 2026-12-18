@@ -540,30 +540,43 @@ export function buildSentimentShowcase(
     explodeFactor: number,
     activeMode: ShowcaseMode
   ) => {
-    currentExplode = THREE.MathUtils.damp(currentExplode, explodeFactor, 6, delta);
+    const safeElapsed = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
+    const safeDelta = Number.isFinite(delta)
+      ? Math.max(0, Math.min(delta, 0.1))
+      : 0;
+    const safeExplode = Number.isFinite(explodeFactor)
+      ? THREE.MathUtils.clamp(explodeFactor, 0, 1)
+      : 0;
+
+    currentExplode = THREE.MathUtils.damp(
+      currentExplode,
+      safeExplode,
+      6,
+      safeDelta
+    );
 
     for (const layer of layers) {
       layer.group.position.y =
         layer.restY + layer.explodeOffsetY * currentExplode;
     }
 
-    coreGroup.rotation.y = elapsed * 0.22;
-    innerCoreMesh.rotation.x = elapsed * 0.45;
-    innerCoreMesh.rotation.z = elapsed * 0.32;
+    coreGroup.rotation.y = safeElapsed * 0.22;
+    innerCoreMesh.rotation.x = safeElapsed * 0.45;
+    innerCoreMesh.rotation.z = safeElapsed * 0.32;
     const corePulse =
       activeMode === "core"
-        ? 1.06 + Math.sin(elapsed * 2.6) * 0.05
-        : 1 + Math.sin(elapsed * 1.8) * 0.025;
+        ? 1.06 + Math.sin(safeElapsed * 2.6) * 0.05
+        : 1 + Math.sin(safeElapsed * 1.8) * 0.025;
     innerCoreMesh.scale.setScalar(corePulse);
 
-    gimbalOuter.rotation.y = elapsed * 0.38;
-    gimbalOuter.rotation.x = 0.45 + Math.sin(elapsed * 0.8) * 0.12;
-    gimbalInner.rotation.z = -elapsed * 0.52;
+    gimbalOuter.rotation.y = safeElapsed * 0.38;
+    gimbalOuter.rotation.x = 0.45 + Math.sin(safeElapsed * 0.8) * 0.12;
+    gimbalInner.rotation.z = -safeElapsed * 0.52;
 
     clustersGroup.rotation.y =
-      activeMode === "clusters" ? elapsed * 0.26 : elapsed * 0.14;
+      activeMode === "clusters" ? safeElapsed * 0.26 : safeElapsed * 0.14;
     triageGroup.rotation.y =
-      activeMode === "triage" ? -elapsed * 0.32 : -elapsed * 0.12;
+      activeMode === "triage" ? -safeElapsed * 0.32 : -safeElapsed * 0.12;
 
     for (const entry of spectrumBars) {
       const modeBoost =
@@ -575,18 +588,22 @@ export function buildSentimentShowcase(
                 (entry.kind === "triage" || entry.kind === "question")
               ? 1.32
               : 1.0;
-      const wave = 1 + Math.sin(elapsed * 2.1 + entry.phase) * 0.12;
+      const wave = 1 + Math.sin(safeElapsed * 2.1 + entry.phase) * 0.12;
       const targetScale = entry.baseScaleY * modeBoost * wave;
       entry.mesh.scale.y = THREE.MathUtils.damp(
         entry.mesh.scale.y,
         targetScale,
         5,
-        delta
+        safeDelta
       );
     }
 
     for (const track of pulseTracks) {
-      const t = (elapsed * track.speed + track.offset) % 1;
+      const rawT = (safeElapsed * track.speed + track.offset) % 1;
+      const wrapped = rawT < 0 ? rawT + 1 : rawT;
+      const t = Number.isFinite(wrapped)
+        ? Math.min(0.999999, Math.max(0, wrapped))
+        : 0;
       track.curve.getPointAt(t, _beadPos);
       track.bead.position.copy(_beadPos);
     }
